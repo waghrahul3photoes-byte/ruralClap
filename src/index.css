@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-marathi: "Noto Sans Devanagari", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+
+  --color-brand-50: #f0f7f2;
+  --color-brand-100: #dcefe1;
+  --color-brand-200: #bce0c8;
+  --color-brand-300: #90c8a6;
+  --color-brand-400: #5faa7e;
+  --color-brand-500: #3d8d60;
+  --color-brand-600: #2c714b;
+  --color-brand-700: #265b3f;
+  --color-brand-800: #204934;
+  --color-brand-900: #1b3c2c;
+  --color-brand-950: #0e2118;
+
+  --color-cream: #faf6ef;
+  --color-ink: #132a1e;
+
+  --shadow-soft: 0 6px 24px -10px rgb(18 38 28 / 0.14);
+  --shadow-lift: 0 22px 56px -18px rgb(18 38 28 / 0.28);
+
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-float-slow: float 11s ease-in-out infinite;
+  --animate-fade-up: fadeUp 0.6s cubic-bezier(0.22, 0.9, 0.32, 1) both;
+  --animate-pop: pop 0.35s cubic-bezier(0.22, 0.9, 0.32, 1) both;
+  --animate-marquee: marquee 40s linear infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+body {
+  @apply bg-cream font-sans text-ink antialiased;
+}
+
+::selection {
+  @apply bg-amber-300/70 text-brand-950;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-brand-900/20;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-brand-900/35;
+}
+
+.bg-dots {
+  background-image: radial-gradient(rgb(19 42 30 / 0.1) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.text-balance {
+  text-wrap: balance;
+}

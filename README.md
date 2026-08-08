@@ -1,1 +1,127 @@
-# ruralClap
+# ruralClap — Nashik's Home Services App
+
+An Urban Company (UrbanClap) style marketplace MVP for **Nashik, Maharashtra, India**.
+Book trusted home services — salon at home, deep cleaning, plumbers, electricians, AC repair,
+appliance repair, pest control, painting, carpentry and bridal beauty/mehndi — in 60 seconds.
+
+Built as a modern full-stack app:
+
+| Layer     | Stack |
+|-----------|-------|
+| Frontend  | React 19 · Vite 6 · TypeScript · Tailwind CSS v4 · React Router 6 · lucide-react |
+| Backend   | Node.js · Express REST API (`/api`) · JWT auth (bcryptjs) |
+| Database  | PostgreSQL 14 (local) · `pg` pool · idempotent schema + Nashik seed data |
+
+## Quick start
+
+```bash
+bun install          # install dependencies
+bun run dev          # start dev server → http://localhost:3000
+```
+
+The dev server is a single process (Express + Vite middleware on one port). It binds
+`0.0.0.0` and honors the `PORT` env var (default `3000`). On boot it **automatically
+applies the schema and seeds data** if the database is empty, so no manual DB steps are
+needed once Postgres is running.
+
+### Local PostgreSQL (required)
+
+```bash
+service postgresql start
+su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres';\""
+su postgres -c "createdb ruralclap"     # once
+```
+
+If Postgres is unreachable at boot, the server tries to start the local service itself,
+then fails fast with this exact guidance if it still can't connect.
+
+## Scripts
+
+| Script            | Purpose                                            |
+|-------------------|----------------------------------------------------|
+| `bun run dev`     | Start dev server (UI + API, HMR off for Freebuff)  |
+| `bun run start`   | Production mode — serves `dist/` + API on one port |
+| `bun run build`   | Production build → static `dist/`                  |
+| `bun run db:setup`| Apply schema + seed explicitly (`node server/db-cli.mjs`) |
+| `bun run test`   | API smoke tests (`node --test`, throwaway Postgres DB)  |
+| `bun run typecheck` | `tsc -b --noEmit`                                |
+
+## Environment variables
+
+| Variable         | Required | Default                                                    | Notes |
+|------------------|----------|------------------------------------------------------------|-------|
+| `DATABASE_URL`   | No       | `postgres://postgres:postgres@localhost:5432/ruralclap`    | Set to a hosted Postgres (e.g. Neon) for production |
+| `JWT_SECRET`     | **Yes in prod** | `ruralclap-dev-secret-change-me` (dev only) | The server **refuses to start in production** without it (the dev fallback is public in this repo) |
+| `SEED_DEMO`      | No       | demo on outside production                                | Seed demo accounts/bookings: `1` forces them even in prod, `0` disables them in dev |
+| `PORT`           | No       | `3000`                                                     | Injected automatically by Freebuff |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | No | — | Razorpay test keys (dashboard.razorpay.com) enable **Pay online** at checkout. Without them the app falls back to pay-after-service (cash/UPI). |
+| `VITE_GOOGLE_MAPS_API_KEY` | No | — | Optional. When set, the pro **Coverage** map uses Google Maps (Drawing Manager). Without it the free MapLibre GL + OpenStreetMap engine is used — covers India, no key or billing needed. |
+
+In Freebuff, add these via the **Keys / API keys** UI (never commit secrets).
+
+## Demo accounts
+
+| Role         | Email                   | Password      |
+|--------------|-------------------------|---------------|
+| Customer     | `customer@ruralclap.in` | `password123` |
+| Professional | `pro@ruralclap.in`      | `password123` |
+| Admin        | `admin@ruralclap.in`    | `password123` |
+
+- **Customer** — 4 sample bookings (completed + confirmed + cancelled) and a review.
+- **Professional** — Rahul Wagh's profile with a live job queue (confirmed + in-progress jobs).
+- **Admin** — full console: platform stats, partner approvals, booking management.
+
+> Demo accounts and sample bookings use **public credentials** — they are seeded **only outside
+> production** (`NODE_ENV=production` skips them). Force with `SEED_DEMO=1` (e.g. a staging box),
+> or disable in dev with `SEED_DEMO=0`. The catalog (categories/services/providers) always seeds.
+
+## Features (MVP)
+
+- **Discovery** — landing page with search, 10 service categories, popular services, locality coverage
+- **Service detail** — fixed prices in ₹, duration, included items, top rated professionals
+- **Booking flow** — 4 steps: choose professional (or auto-match) → date & time slot → address → payment method → confirm
+- **Online payments** — Razorpay Checkout (UPI, cards, netbanking) with server-side signature verification. Booking is confirmed first; if you skip or abandon payment it stays pay-after-service, and My Bookings offers a **Pay now** retry (payment status: pending → paid).
+- **Auto-matching** — bookings without a chosen pro are assigned the best-rated verified professional, preferring the customer's locality, **restricted to pros whose coverage includes it**
+- **Pro coverage (map-based geofencing)** — professionals draw the areas they serve on an interactive map (MapLibre GL + OpenStreetMap by default; Google Maps auto-activates with `VITE_GOOGLE_MAPS_API_KEY`). The server **hard-blocks** bookings outside a pro's drawn areas (direct pick → 400, auto-match only assigns covering pros, 409 when nobody covers the locality), while the booking UI only **warns** first and lets the server decide. Empty coverage = serves anywhere, so existing pros keep working until they draw. Localities carry centre coordinates that power the check (editable in the admin Locations tab)
+- **Exact-address pin** — in the address step, customers can drop a pin on the booking map (the chosen pro's coverage area is drawn as a green overlay). The pin's exact coordinates win over the locality centre for the coverage gate and are stored on the booking; invalid pin coordinates are rejected outright. Locality remains the fallback when no pin is dropped
+- **Booking integrity** — atomic slot guard (partial unique index + `ON CONFLICT`, so two simultaneous bookings can never double-book a pro+slot), server-enforced 2-hour free cancellation window, held/unverified pros can never be assigned
+- **My Bookings** — status tracking, cancellation (with refunds visible when returned), post-service star rating + review
+- **Professional dashboard** (`/dashboard`) — job queue with accept/start/complete actions, customer details, earnings & rating stats, a service-offerings picker (controls which catalog services they get matched for), and a **Coverage** tab to draw service areas on the map with live derived-locality chips
+- **Admin console** (`/dashboard`, admin role) — tabbed console: platform stats & earnings, master services (categories) CRUD with cascade deactivation, service catalog CRUD (add/edit price & duration, popular flag, deactivate/reactivate), locations (service-area) management with pincodes + live/deactivate, per-service commission settings, payout approvals, partner verification + hold/release, all bookings with status/payment filters, real Razorpay refunds
+- **Auth** — email/password with JWT (register, login, protected routes, `returnTo`), per-IP rate limiting on login/register, role checks re-read the database (a stale/forged token can never escalate)
+- **Become a Professional** — partner application form (links to your account if signed in)
+- **Search** — keyword-aware search across services, categories and Marathi names
+- **Seed data** — 10 categories, 37 services, 14 Nashik professionals, reviews, sample bookings
+
+## Project structure
+
+```
+server/            Express API + Postgres bootstrap (plain JS, ESM)
+  index.mjs        dev/prod server — exports createApp() so tests can boot the API in-process
+  api.mjs          REST API entry — mounts the ./routes modules under /api
+  routes/          per-domain route modules (catalog, auth, bookings, payments, providers, admin, wrap)
+  lib/geo.mjs      point-in-polygon, coverage validation + locality derivation
+  test/            node:test API smoke suite — runs against a throwaway Postgres DB
+  db.mjs           pg pool + ensureDb() (schema + seed, auto-start local postgres)
+  db-cli.mjs       `bun run db:setup` entry
+  schema.sql       idempotent DDL
+  seed.mjs         catalog seed + demo seed (dev only, see SEED_DEMO)
+  auth.mjs         JWT + bcrypt helpers
+  payments.mjs     Razorpay helpers (order creation + signature verification)
+src/               React frontend
+  pages/           Landing, Services, ServiceDetail, Booking, Bookings, Auth, BecomePro, Dashboard (customer view + role dispatcher)
+  pages/pro/       professional panel — ProDashboard shell + overview / jobs / services / coverage / earnings / reviews / profile sections
+  pages/admin/     admin console — AdminDashboard shell + master services / overview / services / locations / commission / payouts / providers / bookings sections
+  pages/           dashboard-shared.tsx (StatCard, PageHeader, StatusBadge, Pagination, usePaged…)
+  components/      Navbar, Footer, ServiceCard, ProviderCard, Toast, ui primitives
+  lib/             api client, types, constants, utils (fmtRating, formatINR…)
+  context/         AuthContext (JWT session)
+```
+
+## Roadmap ideas
+
+- Reverse-geocode the dropped pin to auto-fill the locality field
+- WhatsApp/SMS booking confirmations
+- Weekly payout settlement & commission reporting (8.5–25% slabs)
+- Provider mobile view / native apps
+- Hosted Postgres (e.g. Neon) + production env config for real deployments
