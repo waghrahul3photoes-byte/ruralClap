@@ -3,12 +3,13 @@ import { query } from "../db.mjs";
 import { authRequired } from "../auth.mjs";
 import { createRouter } from "./wrap.mjs";
 import { coverageContainsPoint } from "../lib/geo.mjs";
+import { bookingLimiter } from "../lib/ratelimit.mjs";
 
 const api = createRouter();
 
 /* ---------- bookings ---------- */
 
-api.post("/bookings", authRequired, async (req, res) => {
+api.post("/bookings", authRequired, bookingLimiter, async (req, res) => {
   const { serviceId, providerId, slotDate, slotTime, locality, address, landmark, notes, paymentMethod } = req.body || {};
   if (!serviceId || !slotDate || !slotTime || !address) {
     return res.status(400).json({ error: "Service, date, time and address are required." });

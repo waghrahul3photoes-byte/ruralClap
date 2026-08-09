@@ -4,6 +4,7 @@
 // createApp() is exported so the API smoke tests can boot the router without
 // the static-file serving middleware or a listening socket.
 import express from "express";
+import helmet from "helmet";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer as createViteServer } from "vite";
@@ -18,6 +19,33 @@ const PORT = Number(process.env.PORT || 3000);
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
+  // Security headers: clickjacking (frame-ancestors), MIME sniffing, referrer
+  // policy, etc. The CSP is hand-tuned for what the app actually loads — the
+  // Razorpay checkout script, the Google Maps script, and OSM map tiles — so
+  // payments and the coverage map keep working.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "https://*.razorpay.com", "https://maps.googleapis.com"],
+          connectSrc: ["'self'", "https://*.razorpay.com", "https://maps.googleapis.com"],
+          imgSrc: [
+            "'self'", "data:", "blob:",
+            "https://tile.openstreetmap.org",
+            "https://maps.googleapis.com", "https://maps.gstatic.com",
+          ],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+          frameSrc: ["https://*.razorpay.com"],
+          frameAncestors: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+        },
+      },
+    })
+  );
   app.use(express.json({ limit: "1mb" }));
 
   // REST API

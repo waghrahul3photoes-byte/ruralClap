@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, Layers, Pencil, Plus, Search, Sparkles, X } from "
 import type { AdminCategory, AdminService } from "../../lib/types";
 import { api } from "../../lib/api";
 import { formatINR } from "../../lib/utils";
-import { Badge, Button, Field, Input, Select, Textarea } from "../../components/ui";
+import { Badge, Button, ConfirmDialog, Field, Input, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
 import { PAGE_SIZE } from "./shared";
@@ -43,6 +43,7 @@ export default function AdminServices({ services, onMutated }: { services: Admin
   const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [activeTarget, setActiveTarget] = useState<AdminService | null>(null);
 
   useEffect(() => {
     api<AdminCategory[]>("/categories")
@@ -59,7 +60,8 @@ export default function AdminServices({ services, onMutated }: { services: Admin
     () =>
       services.filter((s) => {
         if (catFilter !== "all" && s.category_slug !== catFilter) return false;
-        if (query && !`${s.name} ${s.name_marathi ?? ""} ${s.slug} ${s.category_name}`.toLowerCase().includes(query)) return false;
+        if (query && !`${s.name} ${s.name_marathi ?? ""} ${s.slug} ${s.category_name}`.toLowerCase().includes(query))
+          return false;
         return true;
       }),
     [services, catFilter, query]
@@ -114,7 +116,15 @@ export default function AdminServices({ services, onMutated }: { services: Admin
   const submit = async () => {
     const price = Number(form.price);
     const dur = Number(form.durationMinutes);
-    if (!form.name.trim() || !form.categoryId || !Number.isFinite(price) || price <= 0 || !Number.isInteger(dur) || dur < 15 || dur > 600) {
+    if (
+      !form.name.trim() ||
+      !form.categoryId ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isInteger(dur) ||
+      dur < 15 ||
+      dur > 600
+    ) {
       notify("Name, category, price (₹1+) and duration (15–600 min) are required.", "info");
       return;
     }
@@ -150,15 +160,6 @@ export default function AdminServices({ services, onMutated }: { services: Admin
 
   const toggleActive = async (s: AdminService) => {
     const next = !s.active;
-    if (
-      !window.confirm(
-        next
-          ? `Reactivate "${s.name}"? It will rejoin the catalog and accept new bookings.`
-          : `Deactivate "${s.name}"? It disappears from the catalog and stops new bookings — existing bookings stay untouched.`
-      )
-    ) {
-      return;
-    }
     setBusyId(s.id);
     try {
       await api(`/admin/services/${s.id}/active`, { method: "POST", body: { active: next } });
@@ -197,7 +198,9 @@ export default function AdminServices({ services, onMutated }: { services: Admin
                 catFilter === c ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
               }`}
             >
-              {c === "all" ? `All (${services.length})` : services.find((s) => s.category_slug === c)?.category_name ?? c}
+              {c === "all"
+                ? `All (${services.length})`
+                : (services.find((s) => s.category_slug === c)?.category_name ?? c)}
             </button>
           ))}
         </div>
@@ -235,7 +238,9 @@ export default function AdminServices({ services, onMutated }: { services: Admin
               slice(filtered).map((s) => (
                 <tr key={s.id} className={`transition-colors ${s.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
                   <td className="px-4 py-3">
-                    <p className={`font-semibold ${s.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}>
+                    <p
+                      className={`font-semibold ${s.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
+                    >
                       {s.name}
                     </p>
                     <p className="text-[11px] text-slate-400">
@@ -254,9 +259,15 @@ export default function AdminServices({ services, onMutated }: { services: Admin
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {s.popular ? <Badge className="mr-1 bg-amber-100 text-amber-700"><Sparkles className="h-3 w-3" /> Popular</Badge> : null}
+                    {s.popular ? (
+                      <Badge className="mr-1 bg-amber-100 text-amber-700">
+                        <Sparkles className="h-3 w-3" /> Popular
+                      </Badge>
+                    ) : null}
                     {s.active ? (
-                      <Badge className="bg-emerald-100 text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Live</Badge>
+                      <Badge className="bg-emerald-100 text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" /> Live
+                      </Badge>
                     ) : (
                       <Badge className="bg-slate-200 text-slate-500">Deactivated</Badge>
                     )}
@@ -266,7 +277,7 @@ export default function AdminServices({ services, onMutated }: { services: Admin
                       <Button size="sm" variant="outline" onClick={() => openEdit(s)}>
                         <Pencil className="h-3.5 w-3.5" /> Edit
                       </Button>
-                      <Button size="sm" variant="ghost" loading={busyId === s.id} onClick={() => toggleActive(s)}>
+                      <Button size="sm" variant="ghost" loading={busyId === s.id} onClick={() => setActiveTarget(s)}>
                         {s.active ? "Deactivate" : "Activate"}
                       </Button>
                     </div>
@@ -283,13 +294,23 @@ export default function AdminServices({ services, onMutated }: { services: Admin
 
       {/* Add / edit modal */}
       {editing ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm" onClick={() => setEditing(null)}>
-          <div className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-brand-950">
                 {editing === "new" ? "Add a service" : `Edit ${editing.name}`}
               </h3>
-              <button onClick={() => setEditing(null)} className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950" aria-label="Close">
+              <button
+                onClick={() => setEditing(null)}
+                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950"
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -297,10 +318,18 @@ export default function AdminServices({ services, onMutated }: { services: Admin
             <div className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Service name">
-                  <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Geyser repair" />
+                  <Input
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="e.g. Geyser repair"
+                  />
                 </Field>
                 <Field label="Name in Marathi (optional)">
-                  <Input value={form.nameMarathi} onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })} placeholder="e.g. गीझर दुरुस्ती" />
+                  <Input
+                    value={form.nameMarathi}
+                    onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })}
+                    placeholder="e.g. गीझर दुरुस्ती"
+                  />
                 </Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -308,28 +337,55 @@ export default function AdminServices({ services, onMutated }: { services: Admin
                   <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
                     <option value="">Select category…</option>
                     {cats.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
                     ))}
                   </Select>
                 </Field>
                 <Field label="Price (₹)">
-                  <Input type="number" min={1} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="499" />
+                  <Input
+                    type="number"
+                    min={1}
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value })}
+                    placeholder="499"
+                  />
                 </Field>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Duration (minutes)">
-                  <Input type="number" min={15} max={600} value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })} />
+                  <Input
+                    type="number"
+                    min={15}
+                    max={600}
+                    value={form.durationMinutes}
+                    onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
+                  />
                 </Field>
                 <Field label="Unit">
-                  <Input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="per visit" />
+                  <Input
+                    value={form.unit}
+                    onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                    placeholder="per visit"
+                  />
                 </Field>
               </div>
               <Field label="Description">
-                <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What the service includes…" />
+                <Textarea
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  placeholder="What the service includes…"
+                />
               </Field>
               <div className="flex flex-wrap items-center gap-5">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-900">
-                  <input type="checkbox" checked={form.popular} onChange={(e) => setForm({ ...form, popular: e.target.checked })} className="h-4 w-4 accent-brand-700" />
+                  <input
+                    type="checkbox"
+                    checked={form.popular}
+                    onChange={(e) => setForm({ ...form, popular: e.target.checked })}
+                    className="h-4 w-4 accent-brand-700"
+                  />
                   Show in “Popular services”
                 </label>
                 {editing === "new" ? (
@@ -354,14 +410,37 @@ export default function AdminServices({ services, onMutated }: { services: Admin
             </div>
 
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
               <Button loading={saving} onClick={submit}>
-                {editing === "new" ? <><Plus className="h-4 w-4" /> Add service</> : "Save changes"}
+                {editing === "new" ? (
+                  <>
+                    <Plus className="h-4 w-4" /> Add service
+                  </>
+                ) : (
+                  "Save changes"
+                )}
               </Button>
             </div>
           </div>
         </div>
       ) : null}
+
+      {/* Toggle confirmation */}
+      <ConfirmDialog
+        open={activeTarget !== null}
+        title={activeTarget?.active ? "Deactivate this service?" : "Reactivate this service?"}
+        message={
+          activeTarget?.active
+            ? `"${activeTarget.name}" disappears from the catalog and stops new bookings — existing bookings stay untouched.`
+            : `"${activeTarget?.name ?? ""}" will rejoin the catalog and accept new bookings.`
+        }
+        confirmLabel={activeTarget?.active ? "Deactivate" : "Activate"}
+        loading={busyId === activeTarget?.id}
+        onConfirm={() => activeTarget && toggleActive(activeTarget)}
+        onCancel={() => setActiveTarget(null)}
+      />
     </div>
   );
 }

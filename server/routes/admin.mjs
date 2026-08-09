@@ -4,6 +4,7 @@ import { pool, query } from "../db.mjs";
 import { authRequired, requireRole } from "../auth.mjs";
 import { paymentsEnabled, razorpay } from "../payments.mjs";
 import { createRouter } from "./wrap.mjs";
+import { payoutLimiter, refundLimiter } from "../lib/ratelimit.mjs";
 
 const api = createRouter();
 
@@ -456,7 +457,7 @@ api.get("/admin/payouts", authRequired, requireRole("admin"), async (req, res) =
 });
 
 // Approve / reject / mark-paid a payout request.
-api.post("/admin/payouts/:id/status", authRequired, requireRole("admin"), async (req, res) => {
+api.post("/admin/payouts/:id/status", authRequired, requireRole("admin"), payoutLimiter, async (req, res) => {
   const { status, note } = req.body || {};
   if (!["approved", "paid", "rejected"].includes(status)) {
     return res.status(400).json({ error: "Status must be approved, paid or rejected." });
@@ -482,7 +483,7 @@ api.post("/admin/bookings/:id/payment", authRequired, requireRole("admin"), asyn
 });
 
 // Issue a real Razorpay refund for an online-paid booking (full amount back to the customer).
-api.post("/admin/bookings/:id/refund", authRequired, requireRole("admin"), async (req, res) => {
+api.post("/admin/bookings/:id/refund", authRequired, requireRole("admin"), refundLimiter, async (req, res) => {
   const found = await query(`SELECT * FROM bookings WHERE id = $1`, [req.params.id]);
   if (found.rowCount === 0) return res.status(404).json({ error: "Booking not found" });
   const b = found.rows[0];

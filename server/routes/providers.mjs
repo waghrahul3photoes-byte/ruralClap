@@ -4,6 +4,7 @@ import { query } from "../db.mjs";
 import { authRequired, verifyToken } from "../auth.mjs";
 import { createRouter } from "./wrap.mjs";
 import { deriveServiceAreas, validateCoverage } from "../lib/geo.mjs";
+import { applyLimiter, coverageLimiter, payoutLimiter } from "../lib/ratelimit.mjs";
 
 const api = createRouter();
 
@@ -36,7 +37,7 @@ async function resolveProviderForUser(req) {
 
 /* ---------- professionals ---------- */
 
-api.post("/providers/apply", optionalAuth, async (req, res) => {
+api.post("/providers/apply", optionalAuth, applyLimiter, async (req, res) => {
   const { name, phone, locality, experienceYears, bio, serviceIds } = req.body || {};
   if (!name || !phone || !locality) {
     return res.status(400).json({ error: "Name, phone and locality are required." });
@@ -247,6 +248,17 @@ api.put("/providers/me/services", authRequired, async (req, res) => {
 
 // Pros draw the areas they serve on a map (GeoJSON polygons). Customers outside
 // these areas are hard-blocked at booking time. Empty coverage = serves anywhere.
+// Live localities with centre coordinates — powers the map-free "pick your
+// areas" fallback in the pro panel (and keeps chips in sync with admin edits).
+async function liveLocalitiesWithCoords() {
+  const { rows } = await query(
+    `SELECT name, lat, lng FROM localities
+     WHERE active = TRUE AND lat IS NOT NULL AND lng IS NOT NULL
+     ORDER BY sort_order, name`
+  );
+  return rows;
+}
+
 api.get("/providers/me/coverage", authRequired, async (req, res) => {
   const pro = await resolveProviderForUser(req);
   if (!pro) return res.status(404).json({ error: "No professional profile linked to this account yet." });
@@ -255,10 +267,11 @@ api.get("/providers/me/coverage", authRequired, async (req, res) => {
     coverage,
     service_areas: pro.service_areas ?? [],
     has_coverage: coverage.length > 0,
+    localities: await liveLocalitiesWithCoords(),
   });
 });
 
-api.put("/providers/me/coverage", authRequired, async (req, res) => {
+api.put("/providers/me/coverage", authRequired, coverageLimiter, async (req, res) => {
   const pro = await resolveProviderForUser(req);
   if (!pro) return res.status(404).json({ error: "No professional profile linked to this account yet." });
   if (pro.status === "suspended") {
@@ -277,6 +290,7 @@ api.put("/providers/me/coverage", authRequired, async (req, res) => {
     coverage: saved,
     service_areas: row.rows[0].service_areas ?? [],
     has_coverage: Array.isArray(saved) && saved.length > 0,
+    localities: await liveLocalitiesWithCoords(),
   });
 });
 
@@ -296,7 +310,7 @@ api.get("/providers/me/payouts", authRequired, async (req, res) => {
 });
 
 // Pros request a withdrawal from their available balance.
-api.post("/providers/me/payouts", authRequired, async (req, res) => {
+api.post("/providers/me/payouts", authRequired, payoutLimiter, async (req, res) => {
   const pro = await resolveProviderForUser(req);
   if (!pro) return res.status(404).json({ error: "No professional profile linked to this account yet." });
   if (pro.status === "suspended") {

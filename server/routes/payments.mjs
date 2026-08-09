@@ -3,6 +3,7 @@ import { query } from "../db.mjs";
 import { authRequired } from "../auth.mjs";
 import { paymentsEnabled, razorpay, verifyPaymentSignature } from "../payments.mjs";
 import { createRouter } from "./wrap.mjs";
+import { orderLimiter } from "../lib/ratelimit.mjs";
 
 const api = createRouter();
 
@@ -14,7 +15,7 @@ api.get("/payments/config", (_req, res) => {
 });
 
 // Creates a Razorpay Order for an existing confirmed booking (amount in paise).
-api.post("/payments/create-order", authRequired, async (req, res) => {
+api.post("/payments/create-order", authRequired, orderLimiter, async (req, res) => {
   if (!paymentsEnabled()) {
     return res.status(503).json({ error: "Online payments are not configured yet. Please pay after the service." });
   }

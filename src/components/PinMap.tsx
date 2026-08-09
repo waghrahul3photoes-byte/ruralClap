@@ -3,6 +3,8 @@ import type { Ref } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoPolygon } from "../lib/types";
+import { GMAPS_KEY, loadGoogleMaps, NASHIK } from "./maps/shared";
+import type { GoogleMaps } from "./maps/shared";
 
 export type PinMapHandle = { clear: () => void };
 
@@ -15,11 +17,6 @@ export type PinMapProps = {
   coverage?: GeoPolygon[];
   handleRef?: Ref<PinMapHandle> | null;
 };
-
-// Nashik, Maharashtra — the marketplace's home base.
-const NASHIK: [number, number] = [73.7898, 19.9975];
-
-const GMAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || "";
 
 const COVERAGE_FILL = "#2c714b";
 const PIN_COLOR = "#dc2626";
@@ -66,9 +63,7 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps
 
     map.on("load", () => {
       if (value) {
-        markerRef.current = new maplibregl.Marker({ color: PIN_COLOR })
-          .setLngLat([value.lng, value.lat])
-          .addTo(map);
+        markerRef.current = new maplibregl.Marker({ color: PIN_COLOR }).setLngLat([value.lng, value.lat]).addTo(map);
       }
       map.addSource("coverage", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
@@ -132,44 +127,21 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps
 
 /* ============================ Google Maps engine ============================ */
 
-let googlePromise: Promise<unknown> | null = null;
-
-function loadGoogleMaps(): Promise<unknown> {
-  if (!googlePromise) {
-    googlePromise = new Promise((resolve, reject) => {
-      const existing = document.getElementById("gmaps-js") as HTMLScriptElement | null;
-      if (existing) {
-        existing.addEventListener("load", () => resolve((window as any).google));
-        existing.addEventListener("error", () => reject(new Error("Google Maps failed to load.")));
-        return;
-      }
-      const s = document.createElement("script");
-      s.id = "gmaps-js";
-      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GMAPS_KEY)}&v=weekly`;
-      s.async = true;
-      s.onload = () => resolve((window as any).google);
-      s.onerror = () => reject(new Error("Google Maps failed to load. Check your API key."));
-      document.head.appendChild(s);
-    });
-  }
-  return googlePromise;
-}
-
 function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<any>(null);
-  const markerRef = useRef<any>(null);
-  const polyRef = useRef<any[]>([]);
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const markerRef = useRef<google.maps.Marker | null>(null);
+  const polyRef = useRef<google.maps.Polygon[]>([]);
   const coverageRef = useRef<GeoPolygon[]>(coverage);
   coverageRef.current = coverage;
 
-  const renderCoverage = (google: any, map: any) => {
+  const renderCoverage = (google: GoogleMaps, map: google.maps.Map) => {
     for (const p of polyRef.current) p.setMap(null);
     polyRef.current = [];
     for (const poly of coverageRef.current) {
       const paths = poly.coordinates[0].map(([lng, lat]) => ({ lat, lng }));
       polyRef.current.push(
-        new google.maps.Polygon({
+        new google.Polygon({
           map,
           paths,
           strokeColor: "#1b3c2c",
@@ -187,10 +159,9 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
     if (!el) return;
 
     loadGoogleMaps()
-      .then((g) => {
+      .then((google: GoogleMaps) => {
         if (disposed || !containerRef.current) return;
-        const google = g as any;
-        const map = new google.maps.Map(containerRef.current, {
+        const map = new google.Map(containerRef.current, {
           center: { lat: NASHIK[1], lng: NASHIK[0] },
           zoom: 12,
           mapTypeId: "roadmap",
@@ -198,13 +169,13 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
           streetViewControl: false,
         });
         mapRef.current = map;
-        if (value) markerRef.current = new google.maps.Marker({ map, position: { lat: value.lat, lng: value.lng } });
+        if (value) markerRef.current = new google.Marker({ map, position: { lat: value.lat, lng: value.lng } });
         renderCoverage(google, map);
-        google.maps.event.addListener(map, "click", (e: any) => {
-          const lat = e.latLng.lat();
-          const lng = e.latLng.lng();
+        google.event.addListener(map, "click", (e: google.maps.MapMouseEvent) => {
+          const lat = e.latLng?.lat() ?? 0;
+          const lng = e.latLng?.lng() ?? 0;
           if (markerRef.current) markerRef.current.setPosition({ lat, lng });
-          else markerRef.current = new google.maps.Marker({ map, position: { lat, lng } });
+          else markerRef.current = new google.Marker({ map, position: { lat, lng } });
           onPick({ lat, lng });
         });
       })
@@ -222,9 +193,8 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
   }, []);
 
   useEffect(() => {
-    const google = (window as any).google;
+    const google = window.google;
     if (google && mapRef.current) renderCoverage(google, mapRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverage]);
 
   useImperativeHandle(

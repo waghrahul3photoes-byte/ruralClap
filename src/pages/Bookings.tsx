@@ -1,22 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  CalendarCheck,
-  CalendarX2,
-  CreditCard,
-  MapPin,
-  RotateCcw,
-  ShieldCheck,
-  Star,
-  UserRound,
-} from "lucide-react";
+import { CalendarCheck, CalendarX2, CreditCard, MapPin, RotateCcw, ShieldCheck, Star, UserRound } from "lucide-react";
 import { api } from "../lib/api";
 import { payBookingOnline } from "../lib/razorpay";
 import { useAuth } from "../context/AuthContext";
 import type { Booking } from "../lib/types";
 import { BOOKING_STATUSES } from "../lib/constants";
 import { fmtRating, formatINR, formatSlotDate, timeAgo } from "../lib/utils";
-import { Badge, Button, EmptyState, RatingPicker, Spinner } from "../components/ui";
+import { Badge, Button, ConfirmDialog, EmptyState, RatingPicker, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
 
 export default function Bookings() {
@@ -30,6 +21,7 @@ export default function Bookings() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -47,7 +39,7 @@ export default function Bookings() {
   }, []);
 
   const cancel = async (b: Booking) => {
-    if (!window.confirm(`Cancel booking ${b.booking_code}?`)) return;
+    setCancelTarget(null);
     setBusyId(b.id);
     try {
       await api(`/bookings/${b.id}/cancel`, { method: "POST" });
@@ -126,7 +118,10 @@ export default function Bookings() {
                       <CalendarCheck className="h-5 w-5" />
                     </span>
                     <div>
-                      <Link to={`/service/${b.service_slug}`} className="text-[15px] font-bold text-brand-950 transition-colors hover:text-brand-700">
+                      <Link
+                        to={`/service/${b.service_slug}`}
+                        className="text-[15px] font-bold text-brand-950 transition-colors hover:text-brand-700"
+                      >
                         {b.service_name}
                       </Link>
                       <p className="mt-0.5 text-xs text-slate-500">
@@ -155,11 +150,16 @@ export default function Bookings() {
                 <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
                   <div className="flex items-center gap-2 text-slate-600">
                     <CalendarCheck className="h-4 w-4 shrink-0 text-brand-600" />
-                    <span>{formatSlotDate(b.slot_date)} · {b.slot_time}</span>
+                    <span>
+                      {formatSlotDate(b.slot_date)} · {b.slot_time}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-slate-600">
                     <MapPin className="h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="truncate">{b.address}{b.locality ? `, ${b.locality}` : ""}</span>
+                    <span className="truncate">
+                      {b.address}
+                      {b.locality ? `, ${b.locality}` : ""}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-slate-600">
                     <UserRound className="h-4 w-4 shrink-0 text-brand-600" />
@@ -168,7 +168,9 @@ export default function Bookings() {
                         <>
                           {b.provider_name}
                           {b.provider_rating ? (
-                            <span className="ml-1.5 font-semibold text-amber-600">★ {fmtRating(b.provider_rating)}</span>
+                            <span className="ml-1.5 font-semibold text-amber-600">
+                              ★ {fmtRating(b.provider_rating)}
+                            </span>
                           ) : null}
                         </>
                       ) : (
@@ -187,7 +189,7 @@ export default function Bookings() {
                       </Button>
                     ) : null}
                     {b.status === "confirmed" ? (
-                      <Button variant="outline" size="sm" loading={busyId === b.id} onClick={() => cancel(b)}>
+                      <Button variant="outline" size="sm" loading={busyId === b.id} onClick={() => setCancelTarget(b)}>
                         <CalendarX2 className="h-4 w-4" /> Cancel
                       </Button>
                     ) : null}
@@ -214,10 +216,18 @@ export default function Bookings() {
 
       {/* Review modal */}
       {reviewFor ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm" onClick={() => setReviewFor(null)}>
-          <div className="w-full max-w-md animate-pop rounded-3xl bg-white p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
+          onClick={() => setReviewFor(null)}
+        >
+          <div
+            className="w-full max-w-md animate-pop rounded-3xl bg-white p-6 shadow-lift"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-lg font-extrabold text-brand-950">Rate your service</h3>
-            <p className="mt-1 text-sm text-slate-500">{reviewFor.service_name} · {reviewFor.provider_name ?? "Professional"}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {reviewFor.service_name} · {reviewFor.provider_name ?? "Professional"}
+            </p>
             <div className="mt-5 flex justify-center">
               <RatingPicker value={rating} onChange={setRating} />
             </div>
@@ -231,12 +241,25 @@ export default function Bookings() {
               <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{reviewError}</p>
             ) : null}
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setReviewFor(null)}>Cancel</Button>
+              <Button variant="ghost" onClick={() => setReviewFor(null)}>
+                Cancel
+              </Button>
               <Button onClick={submitReview}>Submit review</Button>
             </div>
           </div>
         </div>
       ) : null}
+
+      {/* Cancel confirmation */}
+      <ConfirmDialog
+        open={cancelTarget !== null}
+        title="Cancel this booking?"
+        message={`Booking ${cancelTarget?.booking_code ?? ""}${cancelTarget ? ` on ${formatSlotDate(cancelTarget.slot_date)} at ${cancelTarget.slot_time}` : ""} will be cancelled. This can't be undone.`}
+        confirmLabel="Cancel booking"
+        loading={busyId === cancelTarget?.id}
+        onConfirm={() => cancelTarget && cancel(cancelTarget)}
+        onCancel={() => setCancelTarget(null)}
+      />
     </div>
   );
 }

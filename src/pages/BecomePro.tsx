@@ -6,10 +6,26 @@ import { formatINR } from "../lib/utils";
 import { Button, Field, Input, Select, Textarea } from "../components/ui";
 
 const PERKS = [
-  { icon: <IndianRupee className="h-5 w-5" />, title: "Earn up to ₹45k/month", desc: "Steady customer flow from across Nashik — no shop needed." },
-  { icon: <GraduationCap className="h-5 w-5" />, title: "Free training & tools", desc: "Technical training, branded kits and work supplies provided." },
-  { icon: <ShieldCheck className="h-5 w-5" />, title: "Insurance & warranty support", desc: "You're insured on every visit; we handle disputes and guarantees." },
-  { icon: <Wallet className="h-5 w-5" />, title: "Weekly payouts", desc: "Transparent commission slabs (8.5%–25%) with weekly settlements." },
+  {
+    icon: <IndianRupee className="h-5 w-5" />,
+    title: "Earn up to ₹45k/month",
+    desc: "Steady customer flow from across Nashik — no shop needed.",
+  },
+  {
+    icon: <GraduationCap className="h-5 w-5" />,
+    title: "Free training & tools",
+    desc: "Technical training, branded kits and work supplies provided.",
+  },
+  {
+    icon: <ShieldCheck className="h-5 w-5" />,
+    title: "Insurance & warranty support",
+    desc: "You're insured on every visit; we handle disputes and guarantees.",
+  },
+  {
+    icon: <Wallet className="h-5 w-5" />,
+    title: "Weekly payouts",
+    desc: "Transparent commission slabs (8.5%–25%) with weekly settlements.",
+  },
 ];
 
 export default function BecomePro() {
@@ -22,11 +38,12 @@ export default function BecomePro() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    api<Service[]>("/services").then(setCatalog).catch(() => {});
+    api<Service[]>("/services")
+      .then(setCatalog)
+      .catch((e) => console.error("Failed to load the service catalog:", e));
   }, []);
 
-  const toggle = (id: number) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const query = q.trim().toLowerCase();
   const filtered = catalog.filter(
@@ -79,11 +96,12 @@ export default function BecomePro() {
           </span>
           <h1 className="mt-4 text-2xl font-extrabold text-brand-950">Application received!</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Dhanyavad, {form.name.split(" ")[0]}! Our Nashik partner team will verify your profile and
-            call you within <span className="font-bold text-brand-900">48 hours</span> to schedule your
-            onboarding & training.
+            Dhanyavad, {form.name.split(" ")[0]}! Our Nashik partner team will verify your profile and call you within{" "}
+            <span className="font-bold text-brand-900">48 hours</span> to schedule your onboarding & training.
           </p>
-          <Button to="/" className="mt-6">Back to home</Button>
+          <Button to="/" className="mt-6">
+            Back to home
+          </Button>
         </div>
       </div>
     );
@@ -94,15 +112,13 @@ export default function BecomePro() {
       <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr]">
         {/* Left pitch */}
         <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">
-            For professionals
-          </p>
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">For professionals</p>
           <h1 className="text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl text-balance">
             Turn your skill into a steady income in Nashik
           </h1>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600">
-            Plumbers, electricians, beauticians, cleaners, AC technicians, carpenters, painters —
-            if you do the work, we bring the customers. Join 2,400+ verified partners across the city.
+            Plumbers, electricians, beauticians, cleaners, AC technicians, carpenters, painters — if you do the work, we
+            bring the customers. Join 2,400+ verified partners across the city.
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {PERKS.map((p) => (
@@ -124,19 +140,37 @@ export default function BecomePro() {
 
           <div className="mt-6 space-y-5">
             <Field label="Full name">
-              <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Suresh Patil" />
+              <Input
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Suresh Patil"
+              />
             </Field>
             <Field label="Phone number">
-              <Input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="98765 43210" inputMode="tel" />
+              <Input
+                required
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="98765 43210"
+                inputMode="tel"
+              />
             </Field>
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Locality (Nashik)">
-                <Input required value={form.locality} onChange={(e) => setForm({ ...form, locality: e.target.value })} placeholder="e.g. Ambad" />
+                <Input
+                  required
+                  value={form.locality}
+                  onChange={(e) => setForm({ ...form, locality: e.target.value })}
+                  placeholder="e.g. Ambad"
+                />
               </Field>
               <Field label="Experience (years)">
                 <Select value={form.experience} onChange={(e) => setForm({ ...form, experience: e.target.value })}>
                   {["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "12", "15", "20+"].map((y) => (
-                    <option key={y} value={y}>{y} {y === "1" ? "year" : "years"}</option>
+                    <option key={y} value={y}>
+                      {y} {y === "1" ? "year" : "years"}
+                    </option>
                   ))}
                 </Select>
               </Field>
@@ -153,8 +187,8 @@ export default function BecomePro() {
               </div>
               {catalog.length === 0 ? (
                 <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-700">
-                  Couldn't load the service catalog — try refreshing the page. You can also submit and pick
-                  services later from your pro panel.
+                  Couldn't load the service catalog — try refreshing the page. You can also submit and pick services
+                  later from your pro panel.
                 </p>
               ) : (
                 <div className="mt-2 max-h-72 space-y-4 overflow-y-auto rounded-2xl border border-brand-900/10 bg-white p-3">
@@ -208,20 +242,16 @@ export default function BecomePro() {
               </p>
             </Field>
             <Field label="Short bio / about you">
-              <Textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="e.g. 8 years experience in home wiring, MCB panels and geyser installation…" />
+              <Textarea
+                value={form.bio}
+                onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                placeholder="e.g. 8 years experience in home wiring, MCB panels and geyser installation…"
+              />
             </Field>
 
-            {error ? (
-              <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>
-            ) : null}
+            {error ? <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              loading={busy}
-              disabled={!busy && selected.length === 0}
-            >
+            <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!busy && selected.length === 0}>
               Submit application
             </Button>
             <p className="text-center text-[11px] text-slate-400">
