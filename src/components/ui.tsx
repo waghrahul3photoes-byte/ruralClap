@@ -1,17 +1,12 @@
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Link } from "react-router-dom";
-import { Star, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, Star } from "lucide-react";
 
 /* ---------- Button ---------- */
 
 type ButtonProps = {
   children: ReactNode;
-  variant?: "primary" | "secondary" | "outline" | "ghost";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   to?: string;
   href?: string;
@@ -42,12 +37,11 @@ export function Button({
     lg: "px-7 py-3.5 text-base",
   };
   const variants = {
-    primary:
-      "bg-brand-800 text-white shadow-soft hover:bg-brand-700 hover:shadow-lift",
+    primary: "bg-brand-800 text-white shadow-soft hover:bg-brand-700 hover:shadow-lift",
     secondary: "bg-amber-400 text-brand-950 shadow-soft hover:bg-amber-300",
-    outline:
-      "border border-brand-800/20 bg-white/70 text-brand-900 hover:border-brand-800/40 hover:bg-white",
+    outline: "border border-brand-800/20 bg-white/70 text-brand-900 hover:border-brand-800/40 hover:bg-white",
     ghost: "text-brand-900 hover:bg-brand-900/5",
+    danger: "bg-rose-600 text-white shadow-soft hover:bg-rose-500 hover:shadow-lift",
   };
   const cls = `${base} ${sizes[size]} ${variants[variant]} ${className}`;
   const inner = loading ? (
@@ -81,17 +75,9 @@ export function Button({
 
 /* ---------- Badge ---------- */
 
-export function Badge({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function Badge({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${className}`}
-    >
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${className}`}>
       {children}
     </span>
   );
@@ -99,21 +85,13 @@ export function Badge({
 
 /* ---------- Stars ---------- */
 
-export function Stars({
-  value,
-  className = "",
-}: {
-  value: number;
-  className?: string;
-}) {
+export function Stars({ value, className = "" }: { value: number; className?: string }) {
   return (
     <span className={`inline-flex items-center gap-0.5 ${className}`} aria-label={`${value} stars`}>
       {[1, 2, 3, 4, 5].map((i) => (
         <Star
           key={i}
-          className={`h-3.5 w-3.5 ${
-            i <= Math.round(value) ? "fill-amber-400 text-amber-400" : "text-slate-300"
-          }`}
+          className={`h-3.5 w-3.5 ${i <= Math.round(value) ? "fill-amber-400 text-amber-400" : "text-slate-300"}`}
         />
       ))}
     </span>
@@ -122,13 +100,7 @@ export function Stars({
 
 /* ---------- Interactive stars (for reviews) ---------- */
 
-export function RatingPicker({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-}) {
+export function RatingPicker({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <div className="flex items-center gap-1">
       {[1, 2, 3, 4, 5].map((i) => (
@@ -139,11 +111,7 @@ export function RatingPicker({
           className="transition-transform hover:scale-110"
           aria-label={`Rate ${i} star${i > 1 ? "s" : ""}`}
         >
-          <Star
-            className={`h-7 w-7 ${
-              i <= value ? "fill-amber-400 text-amber-400" : "text-slate-300"
-            }`}
-          />
+          <Star className={`h-7 w-7 ${i <= value ? "fill-amber-400 text-amber-400" : "text-slate-300"}`} />
         </button>
       ))}
     </div>
@@ -152,15 +120,7 @@ export function RatingPicker({
 
 /* ---------- Form fields ---------- */
 
-export function Field({
-  label,
-  children,
-  hint,
-}: {
-  label: string;
-  children: ReactNode;
-  hint?: string;
-}) {
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-semibold text-brand-900">{label}</span>
@@ -218,26 +178,69 @@ export function EmptyState({
 
 /* ---------- Section heading ---------- */
 
-export function SectionHeading({
-  eyebrow,
-  title,
-  desc,
-}: {
-  eyebrow?: string;
-  title: string;
-  desc?: string;
-}) {
+export function SectionHeading({ eyebrow, title, desc }: { eyebrow?: string; title: string; desc?: string }) {
   return (
     <div className="mb-8 max-w-2xl">
-      {eyebrow ? (
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">
-          {eyebrow}
-        </p>
-      ) : null}
-      <h2 className="text-2xl font-extrabold tracking-tight text-brand-950 sm:text-3xl">
-        {title}
-      </h2>
+      {eyebrow ? <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">{eyebrow}</p> : null}
+      <h2 className="text-2xl font-extrabold tracking-tight text-brand-950 sm:text-3xl">{title}</h2>
       {desc ? <p className="mt-2 text-sm text-slate-600 sm:text-base">{desc}</p> : null}
+    </div>
+  );
+}
+
+/* ---------- Confirm dialog (replaces window.confirm) ---------- */
+
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  loading = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  message: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  loading?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
+      onClick={onCancel}
+      role="presentation"
+    >
+      <div
+        className="w-full max-w-md animate-pop rounded-3xl bg-white p-6 shadow-lift"
+        onClick={(e) => e.stopPropagation()}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="flex items-start gap-3.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+            <AlertTriangle className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-lg font-extrabold text-brand-950">{title}</h3>
+            <div className="mt-1 text-sm leading-relaxed text-slate-600">{message}</div>
+          </div>
+        </div>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button variant="danger" loading={loading} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

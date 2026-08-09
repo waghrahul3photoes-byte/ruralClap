@@ -61,17 +61,36 @@ export function slotDisabled(iso: string, slot: string): boolean {
   return slotTime.getTime() <= now.getTime();
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Formats a booking's slot date.
+ * Tolerates both "2026-08-09" (date-only, what the booking form sends) and the full
+ * ISO serialization Postgres emits for DATE columns ("2026-08-09T00:00:00.000Z").
+ * The date part is parsed as local midnight so the displayed day never drifts across
+ * time zones, and unparseable input degrades to an em dash instead of "Invalid Date".
+ */
 export function formatSlotDate(iso: string): string {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", {
+  const opts: Intl.DateTimeFormatOptions = {
     weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
-  });
+  };
+  const dateOnly = iso.slice(0, 10);
+  if (DATE_ONLY.test(dateOnly)) {
+    const [y, m, d] = dateOnly.split("-").map(Number);
+    return new Date(y!, m! - 1, d!).toLocaleDateString("en-IN", opts);
+  }
+  const t = new Date(iso);
+  if (!Number.isNaN(t.getTime())) return t.toLocaleDateString("en-IN", opts);
+  return "—";
 }
 
 export function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return ""; // never render "NaN ago" for unparseable input
+  const diff = Date.now() - t;
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;

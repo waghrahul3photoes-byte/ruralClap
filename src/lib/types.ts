@@ -53,10 +53,17 @@ export type GeoPolygon = {
   coordinates: number[][][];
 };
 
+export type CoverageLocality = {
+  name: string;
+  lat: number;
+  lng: number;
+};
+
 export type ProviderCoverage = {
   coverage: GeoPolygon[];
   service_areas: string[];
   has_coverage: boolean;
+  localities?: CoverageLocality[];
 };
 
 export type User = {

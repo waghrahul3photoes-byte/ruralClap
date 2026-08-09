@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, CalendarCheck, FolderTree, LayoutDashboard, Layers, MapPin, Percent, ShieldCheck, Users } from "lucide-react";
+import {
+  Banknote,
+  CalendarCheck,
+  FolderTree,
+  LayoutDashboard,
+  Layers,
+  MapPin,
+  Percent,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
-import type { AdminBooking, AdminCategory, AdminEarnings, AdminLocality, AdminPayout, AdminProvider, AdminService, AdminStats } from "../../lib/types";
+import type {
+  AdminBooking,
+  AdminCategory,
+  AdminEarnings,
+  AdminLocality,
+  AdminPayout,
+  AdminProvider,
+  AdminService,
+  AdminStats,
+} from "../../lib/types";
 import { formatINR } from "../../lib/utils";
-import { EmptyState, Spinner } from "../../components/ui";
+import { ConfirmDialog, EmptyState, Spinner } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { PageHeader } from "../dashboard-shared";
 import AdminOverview from "./overview";
@@ -51,6 +70,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [refundTarget, setRefundTarget] = useState<AdminBooking | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,7 +110,10 @@ export default function AdminDashboard() {
     try {
       await api(`/admin/providers/${p.id}/verify`, { method: "POST", body: { verified: approved } });
       await load();
-      notify(approved ? `${p.name} approved as a professional partner.` : `${p.name}'s application was rejected.`, "success");
+      notify(
+        approved ? `${p.name} approved as a professional partner.` : `${p.name}'s application was rejected.`,
+        "success"
+      );
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -103,7 +126,10 @@ export default function AdminDashboard() {
     try {
       await api(`/admin/providers/${p.id}/status`, { method: "POST", body: { status } });
       await load();
-      notify(status === "suspended" ? `${p.name} is now on hold.` : `${p.name} released back to the marketplace.`, "success");
+      notify(
+        status === "suspended" ? `${p.name} is now on hold.` : `${p.name} released back to the marketplace.`,
+        "success"
+      );
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -138,13 +164,7 @@ export default function AdminDashboard() {
   };
 
   const refundBooking = async (b: AdminBooking) => {
-    if (
-      !window.confirm(
-        `Refund ${formatINR(b.total_price)} for "${b.service_name}" (${b.booking_code})? The full amount will be returned to the customer's Razorpay payment method.`
-      )
-    ) {
-      return;
-    }
+    setRefundTarget(null);
     setBusyId(b.id);
     try {
       await api(`/admin/bookings/${b.id}/refund`, { method: "POST" });
@@ -237,7 +257,9 @@ export default function AdminDashboard() {
                   key={t.id}
                   onClick={() => setTab(t.id)}
                   className={`flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-bold transition-all ${
-                    active ? "bg-brand-800 text-white shadow-soft" : "text-slate-600 hover:bg-brand-900/5 hover:text-brand-950"
+                    active
+                      ? "bg-brand-800 text-white shadow-soft"
+                      : "text-slate-600 hover:bg-brand-900/5 hover:text-brand-950"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -299,10 +321,27 @@ export default function AdminDashboard() {
             />
           ) : null}
           {tab === "bookings" ? (
-            <AdminBookings bookings={bookings} busyId={busyId} onStatus={setStatus} onPayment={setPayment} onRefund={refundBooking} />
+            <AdminBookings
+              bookings={bookings}
+              busyId={busyId}
+              onStatus={setStatus}
+              onPayment={setPayment}
+              onRefund={(b) => setRefundTarget(b)}
+            />
           ) : null}
         </main>
       </div>
+
+      {/* Refund confirmation */}
+      <ConfirmDialog
+        open={refundTarget !== null}
+        title="Refund this booking?"
+        message={`Refund ${refundTarget ? formatINR(refundTarget.total_price) : ""} for "${refundTarget?.service_name ?? ""}" (${refundTarget?.booking_code ?? ""})? The full amount will be returned to the customer's Razorpay payment method.`}
+        confirmLabel="Confirm refund"
+        loading={busyId === refundTarget?.id}
+        onConfirm={() => refundTarget && refundBooking(refundTarget)}
+        onCancel={() => setRefundTarget(null)}
+      />
     </div>
   );
 }

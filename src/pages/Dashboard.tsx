@@ -20,7 +20,7 @@ function CustomerOverview() {
   useEffect(() => {
     api<Booking[]>("/bookings")
       .then(setBookings)
-      .catch(() => {})
+      .catch((e) => console.error("Failed to load dashboard bookings:", e))
       .finally(() => setLoading(false));
   }, []);
 
@@ -36,10 +36,30 @@ function CustomerOverview() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard icon={<CalendarCheck className="h-5 w-5" />} label="Total bookings" value={String(bookings.length)} tint="bg-brand-100 text-brand-800" />
-        <StatCard icon={<CalendarClock className="h-5 w-5" />} label="Active" value={String(active.length)} tint="bg-amber-100 text-amber-700" />
-        <StatCard icon={<CheckCircle2 className="h-5 w-5" />} label="Completed" value={String(completed.length)} tint="bg-emerald-100 text-emerald-700" />
-        <StatCard icon={<IndianRupee className="h-5 w-5" />} label="Total spent" value={formatINR(completed.reduce((s, b) => s + b.total_price, 0))} tint="bg-sky-100 text-sky-700" />
+        <StatCard
+          icon={<CalendarCheck className="h-5 w-5" />}
+          label="Total bookings"
+          value={String(bookings.length)}
+          tint="bg-brand-100 text-brand-800"
+        />
+        <StatCard
+          icon={<CalendarClock className="h-5 w-5" />}
+          label="Active"
+          value={String(active.length)}
+          tint="bg-amber-100 text-amber-700"
+        />
+        <StatCard
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          label="Completed"
+          value={String(completed.length)}
+          tint="bg-emerald-100 text-emerald-700"
+        />
+        <StatCard
+          icon={<IndianRupee className="h-5 w-5" />}
+          label="Total spent"
+          value={formatINR(completed.reduce((s, b) => s + b.total_price, 0))}
+          tint="bg-sky-100 text-sky-700"
+        />
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">

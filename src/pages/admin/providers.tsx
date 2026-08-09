@@ -1,14 +1,8 @@
-import {
-  BadgeCheck,
-  CheckCircle2,
-  PauseCircle,
-  PlayCircle,
-  Search,
-  Users,
-} from "lucide-react";
+import { useState } from "react";
+import { BadgeCheck, CheckCircle2, PauseCircle, PlayCircle, Search, Users } from "lucide-react";
 import type { AdminProvider } from "../../lib/types";
 import { fmtRating, formatINR, initials } from "../../lib/utils";
-import { Badge, Button, Input } from "../../components/ui";
+import { Badge, Button, ConfirmDialog, Input } from "../../components/ui";
 import { Pagination, usePaged } from "../dashboard-shared";
 import { PAGE_SIZE } from "./shared";
 
@@ -38,10 +32,12 @@ export default function AdminProviders({
     if (proFilter === "pending" && p.verified) return false;
     if (proFilter === "active" && !(p.verified && p.status !== "suspended")) return false;
     if (proFilter === "suspended" && p.status !== "suspended") return false;
-    if (q && !`${p.name} ${p.phone ?? ""} ${p.locality ?? ""} ${p.user_email ?? ""}`.toLowerCase().includes(q)) return false;
+    if (q && !`${p.name} ${p.phone ?? ""} ${p.locality ?? ""} ${p.user_email ?? ""}`.toLowerCase().includes(q))
+      return false;
     return true;
   });
   const { page, pageCount, go, slice } = usePaged(filtered.length, PAGE_SIZE);
+  const [holdTarget, setHoldTarget] = useState<AdminProvider | null>(null);
   const held = providers.filter((x) => x.status === "suspended").length;
   const pending = providers.filter((x) => !x.verified).length;
   const active = providers.filter((x) => x.verified && x.status !== "suspended").length;
@@ -57,7 +53,9 @@ export default function AdminProviders({
           <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">{held} on hold</span>
         ) : null}
         {pending > 0 ? (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">{pending} pending</span>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">
+            {pending} pending
+          </span>
         ) : null}
       </h2>
       <p className="mb-4 text-xs text-slate-500">
@@ -150,9 +148,7 @@ export default function AdminProviders({
                               ? ` · serves ${p.service_areas.length} area${p.service_areas.length === 1 ? "" : "s"}`
                               : " · coverage not set"}
                           </p>
-                          {p.user_email ? (
-                            <p className="truncate text-[11px] text-slate-400">{p.user_email}</p>
-                          ) : null}
+                          {p.user_email ? <p className="truncate text-[11px] text-slate-400">{p.user_email}</p> : null}
                         </div>
                       </div>
                     </td>
@@ -186,7 +182,12 @@ export default function AdminProviders({
                       <div className="flex justify-end gap-1.5">
                         {pendingPro ? (
                           <>
-                            <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => onVerify(p, false)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              loading={busyId === p.id}
+                              onClick={() => onVerify(p, false)}
+                            >
                               Reject
                             </Button>
                             <Button size="sm" loading={busyId === p.id} onClick={() => onVerify(p, true)}>
@@ -203,20 +204,7 @@ export default function AdminProviders({
                             <PlayCircle className="h-4 w-4" /> Release
                           </Button>
                         ) : (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            loading={busyId === p.id}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Hold ${p.name}? They will stop receiving new jobs until you release them.`
-                                )
-                              ) {
-                                onHold(p, "suspended");
-                              }
-                            }}
-                          >
+                          <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => setHoldTarget(p)}>
                             <PauseCircle className="h-4 w-4" /> Hold
                           </Button>
                         )}
@@ -236,6 +224,19 @@ export default function AdminProviders({
         Holding a professional pauses new job assignments and their job/payout actions — existing bookings stay
         untouched and can be managed in the Bookings tab.
       </p>
+
+      {/* Hold confirmation */}
+      <ConfirmDialog
+        open={holdTarget !== null}
+        title="Hold this professional?"
+        message={`${holdTarget?.name ?? ""} will stop receiving new jobs until you release them. Existing bookings stay untouched.`}
+        confirmLabel="Hold professional"
+        onConfirm={() => {
+          if (holdTarget) onHold(holdTarget, "suspended");
+          setHoldTarget(null);
+        }}
+        onCancel={() => setHoldTarget(null)}
+      />
     </div>
   );
 }

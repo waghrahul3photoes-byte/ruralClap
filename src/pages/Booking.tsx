@@ -64,8 +64,12 @@ export default function Booking() {
     api<ServiceDetailType>(`/services/${slug}`)
       .then(setData)
       .catch((e) => setError(e.message));
-    api<{ localities: string[] }>("/meta").then((m) => setLocalities(m.localities)).catch(() => {});
-    fetchPayConfig().then((c) => setPayEnabled(c.enabled)).catch(() => {});
+    api<{ localities: string[] }>("/meta")
+      .then((m) => setLocalities(m.localities))
+      .catch((e) => console.error("Failed to load localities:", e));
+    fetchPayConfig()
+      .then((c) => setPayEnabled(c.enabled))
+      .catch((e) => console.error("Failed to load payment config:", e));
   }, [slug]);
 
   const days = useMemo(() => nextDays(7), []);
@@ -141,7 +145,9 @@ export default function Booking() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
         <p className="text-lg font-bold text-brand-950">{error}</p>
-        <Button to="/services" className="mt-4" variant="outline">Back to services</Button>
+        <Button to="/services" className="mt-4" variant="outline">
+          Back to services
+        </Button>
       </div>
     );
   }
@@ -228,14 +234,14 @@ export default function Booking() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Slot</span>
-              <span className="font-semibold text-brand-950">{formatSlotDate(date)} · {time}</span>
+              <span className="font-semibold text-brand-950">
+                {formatSlotDate(date)} · {time}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Payment</span>
               <span
-                className={`font-semibold ${
-                  done.payment_status === "paid" ? "text-emerald-700" : "text-brand-950"
-                }`}
+                className={`font-semibold ${done.payment_status === "paid" ? "text-emerald-700" : "text-brand-950"}`}
               >
                 {done.payment_status === "paid"
                   ? "Paid online ✓"
@@ -254,8 +260,8 @@ export default function Booking() {
           <p className="mt-4 text-xs text-slate-500">
             {done.payment_status === "paid" ? (
               <>
-                Payment of <span className="font-bold text-emerald-700">{formatINR(total)}</span> received.
-                Our team will confirm on your phone shortly.
+                Payment of <span className="font-bold text-emerald-700">{formatINR(total)}</span> received. Our team
+                will confirm on your phone shortly.
               </>
             ) : (
               <>
@@ -266,8 +272,12 @@ export default function Booking() {
             )}
           </p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-            <Button to="/bookings" size="lg">View My Bookings</Button>
-            <Button to="/services" variant="outline" size="lg">Book another service</Button>
+            <Button to="/bookings" size="lg">
+              View My Bookings
+            </Button>
+            <Button to="/services" variant="outline" size="lg">
+              Book another service
+            </Button>
           </div>
         </div>
       </div>
@@ -277,7 +287,10 @@ export default function Booking() {
   /* ---------- stepper ---------- */
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link to={`/service/${service.slug}`} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-800">
+      <Link
+        to={`/service/${service.slug}`}
+        className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-800"
+      >
         <ArrowLeft className="h-4 w-4" /> {service.name}
       </Link>
 
@@ -369,15 +382,20 @@ export default function Booking() {
                       <div className="mt-2 flex items-center gap-2 text-xs">
                         <Stars value={p.rating} />
                         <span className="font-semibold text-amber-600">{fmtRating(p.rating)}</span>
-                        <span className="text-slate-400">({p.reviews_count} reviews) · {p.jobs_done.toLocaleString("en-IN")} jobs{p.has_coverage && p.service_areas?.length ? ` · covers ${p.service_areas.length} area${p.service_areas.length === 1 ? "" : "s"}` : ""}</span>
+                        <span className="text-slate-400">
+                          ({p.reviews_count} reviews) · {p.jobs_done.toLocaleString("en-IN")} jobs
+                          {p.has_coverage && p.service_areas?.length
+                            ? ` · covers ${p.service_areas.length} area${p.service_areas.length === 1 ? "" : "s"}`
+                            : ""}
+                        </span>
                       </div>
                     </div>
                   </label>
                 ))}
                 {providers.length === 0 ? (
                   <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">
-                    No verified professionals listed yet — choose "Any available professional" and we'll
-                    assign one from our Nashik network.
+                    No verified professionals listed yet — choose "Any available professional" and we'll assign one from
+                    our Nashik network.
                   </p>
                 ) : null}
               </div>
@@ -386,8 +404,8 @@ export default function Booking() {
                 <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                   <p>
-                    <b>{selectedProvider.name}</b> may not serve <b>{pin ? "your pinned location" : locality}</b>.
-                    You can still continue — coverage is confirmed at booking.
+                    <b>{selectedProvider.name}</b> may not serve <b>{pin ? "your pinned location" : locality}</b>. You
+                    can still continue — coverage is confirmed at booking.
                   </p>
                 </div>
               ) : null}
@@ -404,7 +422,10 @@ export default function Booking() {
                 {days.map((d) => (
                   <button
                     key={d.iso}
-                    onClick={() => { setDate(d.iso); setTime(""); }}
+                    onClick={() => {
+                      setDate(d.iso);
+                      setTime("");
+                    }}
                     className={`flex w-16 shrink-0 flex-col items-center rounded-2xl border-2 px-2 py-3 transition-all ${
                       date === d.iso
                         ? "border-brand-600 bg-brand-50"
@@ -454,7 +475,8 @@ export default function Booking() {
                   </>
                 ) : availFailed ? (
                   <span className="flex items-center gap-1.5 text-amber-700">
-                    <Clock className="h-3.5 w-3.5" /> Couldn't check live availability — we'll validate your slot at booking.
+                    <Clock className="h-3.5 w-3.5" /> Couldn't check live availability — we'll validate your slot at
+                    booking.
                   </span>
                 ) : selectedProvider ? (
                   bookedSlots.length > 0 ? (
@@ -486,7 +508,9 @@ export default function Booking() {
                   <Select value={locality} onChange={(e) => setLocality(e.target.value)}>
                     <option value="">Select locality…</option>
                     {localities.map((l) => (
-                      <option key={l} value={l}>{l}</option>
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
                     ))}
                   </Select>
                 </Field>
@@ -536,13 +560,25 @@ export default function Booking() {
                   </div>
                 ) : null}
                 <Field label="Flat / house no. & street" hint="e.g. Flat 302, Sai Residency, College Road">
-                  <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full address with street" />
+                  <Input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Full address with street"
+                  />
                 </Field>
                 <Field label="Landmark (optional)">
-                  <Input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Near XYZ hospital / temple" />
+                  <Input
+                    value={landmark}
+                    onChange={(e) => setLandmark(e.target.value)}
+                    placeholder="Near XYZ hospital / temple"
+                  />
                 </Field>
                 <Field label="Notes for the professional (optional)">
-                  <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Gate code, parking, specific requirements…" />
+                  <Textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Gate code, parking, specific requirements…"
+                  />
                 </Field>
               </div>
             </div>
@@ -555,7 +591,14 @@ export default function Booking() {
               <p className="mt-1 text-sm text-slate-500">One last look before we confirm your booking.</p>
               <div className="mt-6 space-y-3 rounded-2xl bg-brand-50 p-5 text-sm">
                 <Row label="Service" value={service.name} />
-                <Row label="Professional" value={selectedProvider ? `${selectedProvider.name} · ★ ${fmtRating(selectedProvider.rating)}` : "Best match (assigned)"} />
+                <Row
+                  label="Professional"
+                  value={
+                    selectedProvider
+                      ? `${selectedProvider.name} · ★ ${fmtRating(selectedProvider.rating)}`
+                      : "Best match (assigned)"
+                  }
+                />
                 <Row label="Slot" value={`${formatSlotDate(date)} · ${time}`} />
                 <Row
                   label="Address"
@@ -654,11 +697,7 @@ export default function Booking() {
 
           {/* Nav buttons */}
           <div className="mt-8 flex items-center justify-between border-t border-brand-900/5 pt-6">
-            <Button
-              variant="ghost"
-              onClick={() => setStep((s) => Math.max(0, s - 1))}
-              disabled={step === 0}
-            >
+            <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
             {step < 3 ? (
@@ -668,7 +707,9 @@ export default function Booking() {
             ) : (
               <Button onClick={confirm} loading={submitting}>
                 <CalendarCheck className="h-4 w-4" />
-                {paymentMethod === "online" ? `Pay & Confirm · ${formatINR(total)}` : `Confirm Booking · ${formatINR(total)}`}
+                {paymentMethod === "online"
+                  ? `Pay & Confirm · ${formatINR(total)}`
+                  : `Confirm Booking · ${formatINR(total)}`}
               </Button>
             )}
           </div>
@@ -687,9 +728,15 @@ export default function Booking() {
               </div>
             </div>
             <div className="mt-4 space-y-2 border-t border-brand-900/5 pt-4 text-xs text-slate-600">
-              <p className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 text-brand-600" /> ~{service.duration_minutes} min visit</p>
-              <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-brand-600" /> Nashik, MH</p>
-              <p className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> 30-day warranty</p>
+              <p className="flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5 text-brand-600" /> ~{service.duration_minutes} min visit
+              </p>
+              <p className="flex items-center gap-2">
+                <MapPin className="h-3.5 w-3.5 text-brand-600" /> Nashik, MH
+              </p>
+              <p className="flex items-center gap-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> 30-day warranty
+              </p>
             </div>
             <div className="mt-4 flex items-center justify-between border-t border-brand-900/5 pt-4">
               <span className="text-sm font-bold text-brand-950">Total</span>

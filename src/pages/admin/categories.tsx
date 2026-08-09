@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, FolderTree, Layers, Pencil, Plus, Search, X } from "lucide-react";
 import type { AdminCategory } from "../../lib/types";
 import { api } from "../../lib/api";
-import { Badge, Button, Field, Input, Textarea } from "../../components/ui";
+import { Badge, Button, ConfirmDialog, Field, Input, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../../lib/constants";
@@ -30,13 +30,20 @@ const EMPTY_FORM: CategoryForm = {
   keywords: "",
 };
 
-export default function AdminCategories({ categories, onMutated }: { categories: AdminCategory[]; onMutated: () => void }) {
+export default function AdminCategories({
+  categories,
+  onMutated,
+}: {
+  categories: AdminCategory[];
+  onMutated: () => void;
+}) {
   const { notify } = useToast();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<AdminCategory | "new" | null>(null);
   const [form, setForm] = useState<CategoryForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [activeTarget, setActiveTarget] = useState<AdminCategory | null>(null);
 
   const iconKeys = useMemo(() => Object.keys(CATEGORY_ICONS), []);
 
@@ -44,7 +51,8 @@ export default function AdminCategories({ categories, onMutated }: { categories:
   const filtered = useMemo(
     () =>
       categories.filter((c) => {
-        if (query && !`${c.name} ${c.name_marathi ?? ""} ${c.tagline ?? ""} ${c.slug}`.toLowerCase().includes(query)) return false;
+        if (query && !`${c.name} ${c.name_marathi ?? ""} ${c.tagline ?? ""} ${c.slug}`.toLowerCase().includes(query))
+          return false;
         return true;
       }),
     [categories, query]
@@ -105,26 +113,6 @@ export default function AdminCategories({ categories, onMutated }: { categories:
 
   const toggleActive = async (c: AdminCategory) => {
     const next = !c.active;
-    if (next) {
-      if (
-        !window.confirm(
-          `Reactivate "${c.name}"? It rejoins the home page and service listings. Its services stay exactly as they are.`
-        )
-      ) {
-        return;
-      }
-    } else {
-      const n = c.service_count;
-      if (
-        !window.confirm(
-          `Deactivate "${c.name}"? It disappears from the catalog, and its ${n} active service${n === 1 ? "" : "s"} ${
-            n === 1 ? "is" : "are"
-          } also taken off. Existing bookings keep their snapshots — nothing breaks.`
-        )
-      ) {
-        return;
-      }
-    }
     setBusyId(c.id);
     try {
       await api(`/admin/categories/${c.id}/active`, { method: "POST", body: { active: next } });
@@ -189,7 +177,10 @@ export default function AdminCategories({ categories, onMutated }: { categories:
                 const Icon = CATEGORY_ICONS[c.icon ?? ""] || DEFAULT_ICON;
                 const tint = c.color ?? "#0f766e";
                 return (
-                  <tr key={c.id} className={`transition-colors ${c.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
+                  <tr
+                    key={c.id}
+                    className={`transition-colors ${c.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}
+                  >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span
@@ -199,7 +190,9 @@ export default function AdminCategories({ categories, onMutated }: { categories:
                           <Icon className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className={`font-semibold ${c.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}>
+                          <p
+                            className={`font-semibold ${c.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
+                          >
                             {c.name}
                           </p>
                           <p className="text-[11px] text-slate-400">
@@ -230,7 +223,7 @@ export default function AdminCategories({ categories, onMutated }: { categories:
                         <Button size="sm" variant="outline" onClick={() => openEdit(c)}>
                           <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
-                        <Button size="sm" variant="ghost" loading={busyId === c.id} onClick={() => toggleActive(c)}>
+                        <Button size="sm" variant="ghost" loading={busyId === c.id} onClick={() => setActiveTarget(c)}>
                           {c.active ? "Deactivate" : "Activate"}
                         </Button>
                       </div>
@@ -248,13 +241,23 @@ export default function AdminCategories({ categories, onMutated }: { categories:
 
       {/* Add / edit modal */}
       {editing ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm" onClick={() => setEditing(null)}>
-          <div className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-brand-950">
                 {editing === "new" ? "Add a master service" : `Edit ${editing.name}`}
               </h3>
-              <button onClick={() => setEditing(null)} className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950" aria-label="Close">
+              <button
+                onClick={() => setEditing(null)}
+                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950"
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -262,14 +265,26 @@ export default function AdminCategories({ categories, onMutated }: { categories:
             <div className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name">
-                  <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Solar Panel Service" />
+                  <Input
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="e.g. Solar Panel Service"
+                  />
                 </Field>
                 <Field label="Name in Marathi (optional)">
-                  <Input value={form.nameMarathi} onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })} placeholder="e.g. सोलर पॅनेल सेवा" />
+                  <Input
+                    value={form.nameMarathi}
+                    onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })}
+                    placeholder="e.g. सोलर पॅनेल सेवा"
+                  />
                 </Field>
               </div>
               <Field label="Tagline">
-                <Input value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} placeholder="Shown under the name on the home page" />
+                <Input
+                  value={form.tagline}
+                  onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+                  placeholder="Shown under the name on the home page"
+                />
               </Field>
               <Field label="Icon">
                 <div className="flex flex-wrap gap-2">
@@ -284,7 +299,9 @@ export default function AdminCategories({ categories, onMutated }: { categories:
                         aria-pressed={active}
                         title={key}
                         className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-all ${
-                          active ? "border-brand-600 bg-brand-50 text-brand-700" : "border-brand-900/10 text-slate-500 hover:border-brand-400 hover:text-brand-700"
+                          active
+                            ? "border-brand-600 bg-brand-50 text-brand-700"
+                            : "border-brand-900/10 text-slate-500 hover:border-brand-400 hover:text-brand-700"
                         }`}
                       >
                         <Icon className="h-5 w-5" />
@@ -295,26 +312,62 @@ export default function AdminCategories({ categories, onMutated }: { categories:
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Colour (hex)">
-                  <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} placeholder="#0e7490" />
+                  <Input
+                    value={form.color}
+                    onChange={(e) => setForm({ ...form, color: e.target.value })}
+                    placeholder="#0e7490"
+                  />
                 </Field>
                 <Field label="Sort order">
-                  <Input type="number" min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.sortOrder}
+                    onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
+                  />
                 </Field>
               </div>
               <Field label="Search keywords" hint="Extra words customers might type, e.g. “switchboard wiring geyser”">
-                <Textarea value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} placeholder="Comma or space separated" />
+                <Textarea
+                  value={form.keywords}
+                  onChange={(e) => setForm({ ...form, keywords: e.target.value })}
+                  placeholder="Comma or space separated"
+                />
               </Field>
             </div>
 
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
               <Button loading={saving} onClick={submit}>
-                {editing === "new" ? <><Plus className="h-4 w-4" /> Add master service</> : "Save changes"}
+                {editing === "new" ? (
+                  <>
+                    <Plus className="h-4 w-4" /> Add master service
+                  </>
+                ) : (
+                  "Save changes"
+                )}
               </Button>
             </div>
           </div>
         </div>
       ) : null}
+
+      {/* Toggle confirmation */}
+      <ConfirmDialog
+        open={activeTarget !== null}
+        title={activeTarget?.active ? "Deactivate this master service?" : "Reactivate this master service?"}
+        message={
+          activeTarget?.active
+            ? `"${activeTarget.name}" disappears from the catalog, and its ${activeTarget.service_count} active service${activeTarget.service_count === 1 ? "" : "s"} ${activeTarget.service_count === 1 ? "is" : "are"} also taken off. Existing bookings keep their snapshots — nothing breaks.`
+            : `"${activeTarget?.name ?? ""}" rejoins the home page and service listings. Its services stay exactly as they are.`
+        }
+        confirmLabel={activeTarget?.active ? "Deactivate" : "Activate"}
+        loading={busyId === activeTarget?.id}
+        onConfirm={() => activeTarget && toggleActive(activeTarget)}
+        onCancel={() => setActiveTarget(null)}
+      />
     </div>
   );
 }
