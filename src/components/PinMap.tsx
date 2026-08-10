@@ -2,13 +2,14 @@ import { useEffect, useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { GeoPolygon } from "../lib/types";
+import type { GeoPolygon, LatLng } from "../lib/types";
 import { GMAPS_KEY, loadGoogleMaps, NASHIK } from "./maps/shared";
 import type { GoogleMaps } from "./maps/shared";
 
-export type PinMapHandle = { clear: () => void };
+// Re-exported so existing callers can keep importing the point type from here.
+export type { LatLng } from "../lib/types";
 
-export type LatLng = { lat: number; lng: number };
+export type PinMapHandle = { clear: () => void };
 
 export type PinMapProps = {
   value: LatLng | null;
@@ -16,6 +17,8 @@ export type PinMapProps = {
   /** Optional coverage polygons (of the chosen pro) rendered as a green overlay. */
   coverage?: GeoPolygon[];
   handleRef?: Ref<PinMapHandle> | null;
+  /** Height class for the container (default h-64). */
+  className?: string;
 };
 
 const COVERAGE_FILL = "#2c714b";
@@ -23,12 +26,40 @@ const PIN_COLOR = "#dc2626";
 
 /* ============================ MapLibre GL engine ============================ */
 
-function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) {
+function MapLibrePinMap({ value, onPick, coverage = [], handleRef, className = "h-64" }: PinMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const coverageRef = useRef<GeoPolygon[]>(coverage);
+  const valueRef = useRef<LatLng | null>(value);
   coverageRef.current = coverage;
+  valueRef.current = value;
+
+  // Frame the pro's zones when they load (skipped once a pin is already down).
+  const fitCoverage = (map: maplibregl.Map, polys: GeoPolygon[]) => {
+    if (polys.length === 0 || valueRef.current) return;
+    let minLng = Infinity;
+    let minLat = Infinity;
+    let maxLng = -Infinity;
+    let maxLat = -Infinity;
+    for (const poly of polys)
+      for (const ring of poly.coordinates)
+        for (const [lng, lat] of ring) {
+          if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+          minLng = Math.min(minLng, lng);
+          maxLng = Math.max(maxLng, lng);
+          minLat = Math.min(minLat, lat);
+          maxLat = Math.max(maxLat, lat);
+        }
+    if (!Number.isFinite(minLng)) return;
+    map.fitBounds(
+      [
+        [minLng, minLat],
+        [maxLng, maxLat],
+      ],
+      { padding: 44, maxZoom: 13 }
+    );
+  };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -79,6 +110,7 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps
         paint: { "line-color": "#1b3c2c", "line-width": 1.5 },
       });
       renderCoverage();
+      fitCoverage(map, coverageRef.current);
     });
 
     // Drop (or move) the pin wherever the customer clicks.
@@ -107,6 +139,7 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps
         type: "FeatureCollection",
         features: coverage.map((p) => ({ type: "Feature", properties: {}, geometry: p })),
       });
+      fitCoverage(map, coverage);
     }
   }, [coverage]);
 
@@ -122,18 +155,35 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps
     []
   );
 
-  return <div ref={containerRef} className="h-64 w-full overflow-hidden rounded-2xl border border-brand-900/10" />;
+  return (
+    <div ref={containerRef} className={`${className} w-full overflow-hidden rounded-2xl border border-brand-900/10`} />
+  );
 }
 
 /* ============================ Google Maps engine ============================ */
 
-function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) {
+function GooglePinMap({ value, onPick, coverage = [], handleRef, className = "h-64" }: PinMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const markerRef = useRef<google.maps.Marker | null>(null);
   const polyRef = useRef<google.maps.Polygon[]>([]);
   const coverageRef = useRef<GeoPolygon[]>(coverage);
+  const valueRef = useRef<LatLng | null>(value);
   coverageRef.current = coverage;
+  valueRef.current = value;
+
+  // Frame the pro's zones when they load (skipped once a pin is already down).
+  const fitCoverage = (google: GoogleMaps, map: google.maps.Map, polys: GeoPolygon[]) => {
+    if (polys.length === 0 || valueRef.current) return;
+    const bounds = new google.LatLngBounds();
+    for (const poly of polys)
+      for (const ring of poly.coordinates)
+        for (const [lng, lat] of ring) {
+          if (Number.isFinite(lng) && Number.isFinite(lat)) bounds.extend({ lat, lng });
+        }
+    if (bounds.isEmpty()) return;
+    map.fitBounds(bounds, { top: 48, bottom: 48, left: 48, right: 48 });
+  };
 
   const renderCoverage = (google: GoogleMaps, map: google.maps.Map) => {
     for (const p of polyRef.current) p.setMap(null);
@@ -171,6 +221,7 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
         mapRef.current = map;
         if (value) markerRef.current = new google.Marker({ map, position: { lat: value.lat, lng: value.lng } });
         renderCoverage(google, map);
+        fitCoverage(google, map, coverageRef.current);
         google.event.addListener(map, "click", (e: google.maps.MapMouseEvent) => {
           const lat = e.latLng?.lat() ?? 0;
           const lng = e.latLng?.lng() ?? 0;
@@ -194,7 +245,10 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
 
   useEffect(() => {
     const google = window.google;
-    if (google && mapRef.current) renderCoverage(google, mapRef.current);
+    if (google && mapRef.current) {
+      renderCoverage(google, mapRef.current);
+      fitCoverage(google, mapRef.current, coverage);
+    }
   }, [coverage]);
 
   useImperativeHandle(
@@ -209,7 +263,9 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef }: PinMapProps) 
     []
   );
 
-  return <div ref={containerRef} className="h-64 w-full overflow-hidden rounded-2xl border border-brand-900/10" />;
+  return (
+    <div ref={containerRef} className={`${className} w-full overflow-hidden rounded-2xl border border-brand-900/10`} />
+  );
 }
 
 /* ============================ Engine picker ============================ */

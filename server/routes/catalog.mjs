@@ -53,7 +53,22 @@ api.get("/services", async (req, res) => {
   }
   const { rows } = await query(`
     SELECT s.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, c.color AS category_color,
-      (SELECT count(*) FROM providers p WHERE s.id = ANY(p.service_ids))::int AS provider_count
+      (SELECT count(*) FROM providers p WHERE s.id = ANY(p.service_ids))::int AS provider_count,
+      COALESCE((
+        SELECT json_agg(t)
+        FROM (
+          SELECT pv.id AS provider_id, ph.id AS photo_id
+          FROM providers pv
+          JOIN LATERAL (
+            SELECT id FROM provider_photos ph2
+            WHERE ph2.provider_id = pv.id
+            ORDER BY ph2.created_at DESC, ph2.id DESC LIMIT 1
+          ) ph ON true
+          WHERE s.id = ANY(pv.service_ids) AND pv.verified = true AND pv.status <> 'suspended'
+          ORDER BY pv.rating DESC, pv.reviews_count DESC
+          LIMIT 3
+        ) t
+      ), '[]') AS top_provider_photos
     FROM services s
     JOIN categories c ON c.id = s.category_id
     WHERE ${where}
@@ -151,6 +166,39 @@ api.get("/coverage", async (req, res) => {
   if (!providerId) return res.json({ coverage: [] });
   const pro = await query(`SELECT coverage_geo FROM providers WHERE id = $1`, [providerId]);
   res.json({ coverage: pro.rows[0]?.coverage_geo ?? [] });
+});
+
+// Bulk coverage check for a set of professionals — the ServiceDetail page calls
+// this once with the customer's point (pin or locality) and badges each card.
+api.get("/coverage/check", async (req, res) => {
+  const ids = String(req.query.providerIds || "")
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  if (ids.length === 0) return res.status(400).json({ error: "providerIds (comma-separated) is required." });
+  if (ids.length > 50) return res.status(400).json({ error: "Too many professionals — check up to 50 at once." });
+
+  const locality = String(req.query.locality || "").trim() || null;
+  const pinLat = Number(req.query.lat);
+  const pinLng = Number(req.query.lng);
+  let pt = Number.isFinite(pinLat) && Number.isFinite(pinLng) ? { lat: pinLat, lng: pinLng } : null;
+  if (!pt && locality) {
+    const loc = await query(
+      "SELECT lat, lng FROM localities WHERE name ILIKE $1 AND lat IS NOT NULL AND lng IS NOT NULL",
+      [locality]
+    );
+    if (loc.rowCount > 0) pt = { lat: Number(loc.rows[0].lat), lng: Number(loc.rows[0].lng) };
+  }
+  if (!pt) return res.status(400).json({ error: "A pin (lat, lng) or a known locality is required." });
+
+  const { rows } = await query(`SELECT id, coverage_geo FROM providers WHERE id = ANY($1::int[])`, [ids]);
+  const results = {};
+  for (const row of rows) {
+    const cov = row.coverage_geo ?? [];
+    // No drawn coverage = serves anywhere.
+    results[row.id] = cov.length === 0 || coverageContainsPoint(cov, pt.lat, pt.lng);
+  }
+  res.json({ results });
 });
 
 api.get("/localities", async (_req, res) => res.json(await activeLocalities()));

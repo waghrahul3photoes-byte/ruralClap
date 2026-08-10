@@ -5,7 +5,24 @@ import auth from "./routes/auth.mjs";
 import bookings from "./routes/bookings.mjs";
 import payments from "./routes/payments.mjs";
 import providers from "./routes/providers.mjs";
-import admin from "./routes/admin.mjs";
+import adminEarnings from "./routes/admin/earnings.mjs";
+import adminCatalog from "./routes/admin/catalog.mjs";
+import adminOps from "./routes/admin/ops.mjs";
+import promos from "./routes/promos.mjs";
+import notifications from "./routes/notifications.mjs";
+import { authRequired, requireRole } from "./auth.mjs";
 
 export const api = Router();
-api.use(catalog, auth, bookings, payments, providers, admin);
+api.use(catalog, auth, bookings, payments, providers, promos, notifications);
+
+// Everything mounted under /admin is admin-only — the guard runs once here,
+// so the per-domain routers never repeat it. (Separate use() call: Express
+// only treats the first arg as a mount path when nothing precedes it.)
+api.use(
+  "/admin",
+  authRequired,
+  requireRole("admin"),
+  adminEarnings,
+  adminCatalog,
+  adminOps
+);

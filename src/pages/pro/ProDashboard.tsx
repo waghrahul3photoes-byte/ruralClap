@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { BadgeCheck, Bell, CalendarCheck, LayoutDashboard, MapPin, ShieldAlert, Star, UserRound, Wallet, Wrench } from "lucide-react";
+import {
+  BadgeCheck,
+  Bell,
+  CalendarCheck,
+  LayoutDashboard,
+  MapPin,
+  ShieldAlert,
+  Star,
+  UserRound,
+  Wallet,
+  Wrench,
+} from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import type { ProJob, ProNotification, ProPayouts, ProReview, ProStats, ProviderProfile } from "../../lib/types";
@@ -14,6 +25,7 @@ import ProCoverage from "./coverage";
 import ProEarnings from "./earnings";
 import ProReviews from "./reviews";
 import ProProfile from "./profile";
+import ProNotifications from "./notifications";
 import { WEEKDAYS } from "./shared";
 import type { ProProfileForm } from "./shared";
 
@@ -26,6 +38,7 @@ const PRO_TABS = [
   { id: "coverage", label: "Coverage", icon: MapPin },
   { id: "earnings", label: "Earnings", icon: Wallet },
   { id: "reviews", label: "Reviews", icon: Star },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "profile", label: "Profile", icon: UserRound },
 ] as const;
 
@@ -43,6 +56,8 @@ export default function ProDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  // Job card a notification tapped into — highlighted + scrolled to on the Jobs tab.
+  const [focusJobId, setFocusJobId] = useState<number | null>(null);
 
   // Profile form state
   const [profileForm, setProfileForm] = useState<ProProfileForm | null>(null);
@@ -76,12 +91,33 @@ export default function ProDashboard() {
     load();
   }, [load]);
 
+  // Opening the Notifications tab marks everything currently in the feed as read
+  // on the server — persisted, so the badge stays cleared across refreshes.
+  useEffect(() => {
+    if (tab !== "notifications") return;
+    api("/providers/me/notifications/read", { method: "POST" }).catch(() => {});
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, [tab]);
+
+  // Tap a notification → jump to that job's card on the Jobs tab.
+  const openJob = (n: ProNotification) => {
+    api("/providers/me/notifications/read", { method: "POST" }).catch(() => {});
+    setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+    setFocusJobId(n.booking_id);
+    setTab("jobs");
+  };
+
   const setStatus = async (job: ProJob, status: "in_progress" | "completed") => {
     setBusyId(job.id);
     try {
       await api(`/providers/me/bookings/${job.id}/status`, { method: "POST", body: { status } });
       await load();
-      notify(status === "completed" ? `${job.service_name} marked completed — earnings settled.` : `${job.service_name} started.`, "success");
+      notify(
+        status === "completed"
+          ? `${job.service_name} marked completed — earnings settled.`
+          : `${job.service_name} started.`,
+        "success"
+      );
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -178,15 +214,16 @@ export default function ProDashboard() {
     .sort((a, b) => (a.slot_date + a.slot_time).localeCompare(b.slot_date + b.slot_time))[0];
 
   const openProfileForm = () => {
-    setProfileForm((f) =>
-      f ?? {
-        bio: profile.bio ?? "",
-        locality: profile.locality ?? "",
-        phone: profile.phone ?? "",
-        experienceYears: String(profile.experience_years),
-        proNotes: profile.pro_notes ?? "",
-        availability: profile.availability ?? WEEKDAYS,
-      }
+    setProfileForm(
+      (f) =>
+        f ?? {
+          bio: profile.bio ?? "",
+          locality: profile.locality ?? "",
+          phone: profile.phone ?? "",
+          experienceYears: String(profile.experience_years),
+          proNotes: profile.pro_notes ?? "",
+          availability: profile.availability ?? WEEKDAYS,
+        }
     );
   };
 
@@ -220,7 +257,7 @@ export default function ProDashboard() {
             {user?.email}
           </span>
           <button
-            onClick={() => setTab("overview")}
+            onClick={() => setTab("notifications")}
             className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-brand-900/10 bg-white text-brand-900 shadow-soft transition-all hover:bg-brand-50"
             title="Notifications"
           >
@@ -265,7 +302,7 @@ export default function ProDashboard() {
                 >
                   <Icon className="h-4 w-4" />
                   {t.label}
-                  {t.id === "overview" && unread > 0 ? (
+                  {t.id === "notifications" && unread > 0 ? (
                     <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-extrabold text-brand-950">
                       {unread}
                     </span>
@@ -296,13 +333,22 @@ export default function ProDashboard() {
               onGoReviews={() => setTab("reviews")}
             />
           ) : null}
-          {tab === "jobs" ? <ProJobs jobs={jobs} busyId={busyId} onStatus={setStatus} /> : null}
+          {tab === "jobs" ? (
+            <ProJobs
+              jobs={jobs}
+              busyId={busyId}
+              onStatus={setStatus}
+              focusId={focusJobId}
+              onFocusDismiss={() => setFocusJobId(null)}
+            />
+          ) : null}
           {tab === "services" ? <ProServices serviceIds={profile.service_ids} onSaved={load} /> : null}
           {tab === "coverage" ? <ProCoverage onSaved={load} /> : null}
           {tab === "earnings" ? (
             <ProEarnings stats={stats} payouts={payouts} busyId={busyId} onRequest={requestPayout} />
           ) : null}
           {tab === "reviews" ? <ProReviews reviews={reviews} rating={Number(profile.rating)} /> : null}
+          {tab === "notifications" ? <ProNotifications notifications={notifications} onOpen={openJob} /> : null}
           {tab === "profile" ? (
             <ProProfile
               form={profileForm}

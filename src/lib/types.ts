@@ -28,6 +28,8 @@ export type Service = {
   category_icon: string;
   category_color?: string | null;
   provider_count: number;
+  /** Latest work-photo refs of the top verified pros offering this service. */
+  top_provider_photos?: { provider_id: number; photo_id: number }[];
 };
 
 export type Provider = {
@@ -53,10 +55,24 @@ export type GeoPolygon = {
   coordinates: number[][][];
 };
 
+/** A geographic point as produced by the PinMap (and consumed by coverage checks). */
+export type LatLng = { lat: number; lng: number };
+
 export type CoverageLocality = {
   name: string;
   lat: number;
   lng: number;
+};
+
+/** A before/after work photo stored server-side (bytes live in Postgres bytea). */
+export type ProviderPhoto = {
+  id: number;
+  provider_id: number;
+  kind: "before" | "after";
+  mime: string;
+  width: number;
+  height: number;
+  created_at: string;
 };
 
 export type ProviderCoverage = {
@@ -103,6 +119,10 @@ export type Booking = {
   payment_method?: string;
   lat?: number | null;
   lng?: number | null;
+  promo_id?: number | null;
+  promo_code?: string | null;
+  discount_amount?: number;
+  original_price?: number | null;
 };
 
 export type ProviderProfile = {
@@ -123,6 +143,8 @@ export type ProviderProfile = {
   pro_notes?: string | null;
   availability?: string[];
   status?: string; // active | suspended
+  /** Per-pro commission override; null = inherits the per-service default. */
+  commission_percent?: number | null;
 };
 
 export type ProJob = Booking & {
@@ -135,6 +157,27 @@ export type ProMonth = {
   month: string; // YYYY-MM
   jobs: number;
   earnings: number;
+};
+
+/** One completed job in the pro's earnings history, with the fee frozen at booking time. */
+export type ProEarningRow = {
+  id: number;
+  booking_code: string;
+  service_name: string;
+  slot_date: string;
+  slot_time: string;
+  total_price: number;
+  platform_fee: number;
+  created_at: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  address: string;
+  locality: string | null;
+  notes: string | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  promo_code: string | null;
+  discount_amount: number | null;
 };
 
 export type ProStats = {
@@ -150,6 +193,7 @@ export type ProStats = {
   pending_withdrawals: number;
   available_balance: number;
   byMonth: ProMonth[];
+  job_history: ProEarningRow[];
 };
 
 export type ProReview = {
@@ -162,6 +206,8 @@ export type ProReview = {
 
 export type ProNotification = {
   id: string;
+  /** The booking this alert refers to — tap-through jumps to its job card. */
+  booking_id: number;
   type: "job" | "earnings" | "info";
   title: string;
   body: string;
@@ -215,6 +261,10 @@ export type AdminProvider = Provider & {
   category_names?: string[];
   availability?: string[];
   pro_notes?: string | null;
+  photo_count?: number;
+  latest_photo_id?: number | null;
+  /** Per-pro commission override; null = inherit the service default at booking time. */
+  commission_percent?: number | null;
 };
 
 export type AdminService = {
@@ -300,6 +350,14 @@ export type AdminEarnings = {
   topPros: AdminTopPro[];
 };
 
+/** Filtered totals for the admin earnings export (gross, fees, pro payouts). */
+export type AdminEarningsTotals = {
+  gross: number;
+  fees: number;
+  payouts: number;
+  count: number;
+};
+
 export type AdminBooking = Booking & {
   customer_name: string;
   customer_phone: string | null;
@@ -308,6 +366,75 @@ export type AdminBooking = Booking & {
 export type ServiceDetail = {
   service: Service;
   providers: Provider[];
+};
+
+/** A service a professional offers, as shown on the public pro profile. */
+export type ProviderService = {
+  id: number;
+  slug: string;
+  name: string;
+  name_marathi: string | null;
+  price: number;
+  unit: string;
+  duration_minutes: number;
+  category_name: string;
+  category_slug: string;
+  category_icon: string;
+  category_color: string | null;
+};
+
+/** Public professional profile — contact details and raw polygons are never shipped. */
+export type PublicProviderProfile = Omit<Provider, "phone" | "email"> & {
+  has_coverage?: boolean;
+  /** Drawn service-area polygons ([lng, lat] rings) — absent/empty = serves anywhere. */
+  coverage?: GeoPolygon[];
+  services: ProviderService[];
+};
+
+/** Per-professional coverage verdicts from GET /coverage/check. */
+export type CoverageCheck = {
+  results: Record<string, boolean>;
+};
+
+/** Admin promo-code row (from GET /admin/promos). */
+export type PromoCode = {
+  id: number;
+  code: string;
+  kind: "percent" | "flat";
+  value: number;
+  min_booking_value: number;
+  max_discount: number | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  usage_limit: number | null;
+  per_user_limit: number;
+  used_count: number;
+  active: boolean;
+  created_at: string;
+};
+
+/** Response from POST /promos/validate when the code applies. */
+export type PromoValidate = {
+  valid: true;
+  code: string;
+  kind: "percent" | "flat";
+  value: number;
+  discount: number;
+};
+
+/** In-app notification centre feed item (GET /notifications). */
+export type AppNotification = {
+  id: number;
+  booking_id: number | null;
+  event: string;
+  channel: string;
+  status: string;
+  recipient: string | null;
+  title: string | null;
+  body: string | null;
+  link: string | null;
+  read: boolean;
+  created_at: string;
 };
 
 export type Availability = {

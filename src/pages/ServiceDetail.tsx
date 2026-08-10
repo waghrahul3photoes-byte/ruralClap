@@ -11,10 +11,16 @@ import {
   Star,
 } from "lucide-react";
 import { api } from "../lib/api";
-import type { ServiceDetail as ServiceDetailType } from "../lib/types";
+import { track } from "../lib/analytics";
+import type { LatLng, ServiceDetail as ServiceDetailType } from "../lib/types";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../lib/constants";
 import { formatINR } from "../lib/utils";
+import { coverageSummary, useCoverageCheck } from "../lib/coverage";
+import { usePromo } from "../lib/usePromo";
+import { useLocalities } from "../lib/useMeta";
 import ProviderCard from "../components/ProviderCard";
+import { AreaPicker } from "../components/AreaPicker";
+import { PromoInput } from "../components/PromoInput";
 import { Badge, Button, Spinner } from "../components/ui";
 
 const INCLUDED = [
@@ -30,6 +36,14 @@ export default function ServiceDetail() {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
+  const localities = useLocalities();
+  const [locality, setLocality] = useState("");
+  const [pin, setPin] = useState<LatLng | null>(null);
+
+  // Bulk coverage check — badges each pro once a locality or pin is chosen.
+  const providerIds = data ? data.providers.map((p) => p.id) : [];
+  const { results: coverage, checking, error: checkError } = useCoverageCheck(providerIds, locality, pin);
+
   useEffect(() => {
     if (!slug) return;
     setData(null);
@@ -38,6 +52,18 @@ export default function ServiceDetail() {
       .then(setData)
       .catch((e) => setError(e.message));
   }, [slug]);
+
+  // Promo code: auto-validated against the starting price as the customer
+  // types. The booking page re-validates server-side at confirm — this is a
+  // preview so the discount shows up right here on the service card.
+  const {
+    input: promoInput,
+    setInput: setPromoInput,
+    promo,
+    error: promoError,
+    checking: promoChecking,
+    remove: removePromo,
+  } = usePromo(data?.service?.price ?? 0);
 
   if (error) {
     return (
@@ -56,11 +82,19 @@ export default function ServiceDetail() {
   const Icon = CATEGORY_ICONS[service.category_icon] || DEFAULT_ICON;
   const tint = service.category_color || "#2c714b";
 
+  const { coveredCount, hasVerdicts } = coverageSummary(coverage, providers);
+
+  const discount = promo?.discount ?? 0;
+  const payable = Math.max(0, service.price - discount);
+  const promoQs = promo ? `&promo=${encodeURIComponent(promo.code)}` : "";
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
       <nav className="mb-6 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-        <Link to="/services" className="transition-colors hover:text-brand-800">All services</Link>
+        <Link to="/services" className="transition-colors hover:text-brand-800">
+          All services
+        </Link>
         <ChevronRight className="h-3.5 w-3.5" />
         <Link to={`/services?category=${service.category_slug}`} className="transition-colors hover:text-brand-800">
           {service.category_name}
@@ -82,9 +116,7 @@ export default function ServiceDetail() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-extrabold tracking-tight text-brand-950 sm:text-3xl">
-                    {service.name}
-                  </h1>
+                  <h1 className="text-2xl font-extrabold tracking-tight text-brand-950 sm:text-3xl">{service.name}</h1>
                   {service.popular ? (
                     <Badge className="bg-amber-100 text-amber-700">
                       <Star className="h-3 w-3 fill-amber-500 text-amber-500" /> Popular
@@ -127,16 +159,55 @@ export default function ServiceDetail() {
 
           {/* Providers */}
           <div className="mt-8">
-            <div className="mb-4 flex items-center gap-2">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
               <BadgeCheck className="h-5 w-5 text-brand-700" />
               <h2 className="text-lg font-extrabold text-brand-950">
                 {providers.length > 0 ? "Top professionals near you" : "Professionals joining soon"}
               </h2>
+              {hasVerdicts ? (
+                coveredCount > 0 ? (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                    {coveredCount} {coveredCount === 1 ? "serves" : "serve"} your area
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">
+                    None serve your area
+                  </span>
+                )
+              ) : null}
             </div>
+
+            {providers.length > 0 ? (
+              <div className="mb-4 rounded-2xl border border-brand-900/8 bg-white p-4 shadow-soft">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-brand-950">Which professionals serve your area?</p>
+                  {checking ? (
+                    <span className="text-[11px] text-slate-400">Checking coverage…</span>
+                  ) : checkError ? (
+                    <span className="text-[11px] font-semibold text-rose-600">{checkError}</span>
+                  ) : null}
+                </div>
+                <div className="mt-3">
+                  <AreaPicker
+                    localities={localities}
+                    locality={locality}
+                    onLocality={setLocality}
+                    pin={pin}
+                    onPickPin={setPin}
+                  />
+                </div>
+                {hasVerdicts ? (
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    Badges update live as you change your area — coverage is finalised when you book.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             {providers.length === 0 ? (
               <p className="text-sm text-slate-500">
-                No verified professionals available for this service in Nashik yet. Check back soon or
-                browse other services.
+                No verified professionals available for this service in Nashik yet. Check back soon or browse other
+                services.
               </p>
             ) : (
               <div className="space-y-3">
@@ -144,7 +215,11 @@ export default function ServiceDetail() {
                   <ProviderCard
                     key={p.id}
                     provider={p}
-                    onBook={() => navigate(`/book/${service.slug}?provider=${p.id}`)}
+                    covers={coverage[String(p.id)]}
+                    onBook={() => {
+                      track("booking_started", { service: service.slug, provider: p.id, source: "provider_card" });
+                      navigate(`/book/${service.slug}?provider=${p.id}${promoQs}`);
+                    }}
                   />
                 ))}
               </div>
@@ -156,25 +231,45 @@ export default function ServiceDetail() {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-3xl border border-brand-900/8 bg-white p-6 shadow-lift">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Starting at</p>
-            <p className="mt-1 text-3xl font-extrabold text-brand-900">
-              {formatINR(service.price)}
-              <span className="ml-1.5 text-sm font-medium text-slate-500">{service.unit}</span>
-            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              {discount > 0 ? (
+                <p className="text-lg font-semibold text-slate-400 line-through">{formatINR(service.price)}</p>
+              ) : null}
+              <p className="text-3xl font-extrabold text-brand-900">
+                {formatINR(payable)}
+                <span className="ml-1.5 text-sm font-medium text-slate-500">{service.unit}</span>
+              </p>
+            </div>
             <p className="mt-1 text-xs text-slate-500">No hidden charges · Pay after service</p>
 
+            <div className="mt-4 rounded-2xl border border-brand-900/8 bg-brand-50/60 p-3">
+              <PromoInput
+                promo={promo}
+                input={promoInput}
+                onInput={setPromoInput}
+                onRemove={removePromo}
+                checking={promoChecking}
+                error={promoError}
+              />
+            </div>
+
             <Button
-              to={`/book/${service.slug}`}
+              to={`/book/${service.slug}${promo ? `?promo=${encodeURIComponent(promo.code)}` : ""}`}
               size="lg"
-              className="mt-5 w-full"
+              className="mt-4 w-full"
+              onClick={() => track("booking_started", { service: service.slug, source: "hero_button" })}
             >
-              Book Now
+              {promo ? `Book Now with ${promo.code}` : "Book Now"}
             </Button>
-            <p className="mt-3 text-center text-xs text-slate-500">
-              Free cancellation up to 2 hours before the slot
-            </p>
+            <p className="mt-3 text-center text-xs text-slate-500">Free cancellation up to 2 hours before the slot</p>
 
             <ul className="mt-6 space-y-2.5 border-t border-brand-900/5 pt-5 text-xs text-slate-600">
-              {["Background-verified professionals", "Hygienic, branded products", "30-day service warranty", "Cash / UPI after service"].map((t) => (
+              {[
+                "Background-verified professionals",
+                "Hygienic, branded products",
+                "30-day service warranty",
+                "Cash / UPI after service",
+              ].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" /> {t}
                 </li>

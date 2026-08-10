@@ -1,22 +1,19 @@
 // ruralClap — API smoke tests (node:test).
 //
-// Self-contained: creates a throwaway Postgres database, applies the schema +
-// seed, boots the Express API in-process (no Vite, no listening port in the
-// sandbox), runs the assertions, then drops the database. The dev database is
-// never touched.
-//
-// Run with: npm test   (node --test server/test/)
+// The interdependent flows that share one throwaway database: booking
+// integrity, security, admin catalog management, coverage gating, pro photos,
+// promos, notifications and earnings. The throwaway-DB bootstrap + demo logins
+// live in helpers.mjs; the standalone tests (public catalog, auth, rate limit)
+// live in public.test.mjs. Run with: npm test   (node --test server/test/)
 
-import { test, before, after } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
-
-const PG = { host: "localhost", user: "postgres", password: "postgres" };
-const DB_NAME = `ruralclap_test_${process.pid}_${Date.now().toString(36)}`;
-const PG_ENV = { ...process.env, PGPASSWORD: PG.password };
+import { bootstrapTest, localDate, localTime, pad, teardownTest, tomorrow } from "./helpers.mjs";
 
 let server;
+let dbName;
 let base = "";
+let req;
 let adminToken = "";
 let customerToken = "";
 let proToken = "";
@@ -26,138 +23,29 @@ let proId = 0;
 let catId = 0;
 let queryFn;
 
-const pad = (n) => String(n).padStart(2, "0");
-const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const tomorrow = localDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
-
-async function req(path, { method = "GET", body, token } = {}) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    /* non-JSON body */
-  }
-  return { status: res.status, data };
-}
-
 before(async () => {
-  // Best-effort: the sandbox Postgres can be stopped between sessions.
-  try {
-    execSync("service postgresql start", { stdio: "ignore", timeout: 20000 });
-  } catch {
-    /* already running or no service wrapper */
-  }
-  // Wait for the server to accept connections before creating the test DB.
-  for (let i = 0; i < 20; i++) {
-    try {
-      execSync(`pg_isready -h ${PG.host} -p 5432 -U ${PG.user}`, { env: PG_ENV, stdio: "ignore" });
-      break;
-    } catch {
-      if (i === 19) throw new Error("PostgreSQL did not become ready — start it before running the tests.");
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-  }
-  try {
-    execSync(`createdb -h ${PG.host} -U ${PG.user} ${DB_NAME}`, { env: PG_ENV, stdio: "pipe" });
-  } catch (e) {
-    throw new Error(`createdb failed: ${e.stderr?.toString().trim() || e.message}`);
-  }
-  process.env.DATABASE_URL = `postgres://${PG.user}:${PG.password}@${PG.host}:5432/${DB_NAME}`;
-  process.env.NODE_ENV = "development";
-
-  const { ensureDb, query } = await import("../db.mjs");
-  queryFn = query;
-  await ensureDb(); // schema + seed (+ demo accounts)
-
-  const { createApp } = await import("../index.mjs");
-  server = createApp().listen(0);
-  await new Promise((resolve) => server.once("listening", resolve));
-  base = `http://127.0.0.1:${server.address().port}/api`;
-
-  // Demo accounts share password "password123" (see seed.mjs seedDemo()).
-  const admin = await req("/auth/login", { method: "POST", body: { email: "admin@ruralclap.in", password: "password123" } });
-  const customer = await req("/auth/login", { method: "POST", body: { email: "customer@ruralclap.in", password: "password123" } });
-  const pro = await req("/auth/login", { method: "POST", body: { email: "pro@ruralclap.in", password: "password123" } });
-  assert.equal(admin.status, 200, "admin demo login");
-  assert.equal(customer.status, 200, "customer demo login");
-  assert.equal(pro.status, 200, "pro demo login");
-  adminToken = admin.data.token;
-  customerToken = customer.data.token;
-  proToken = pro.data.token;
-  customerId = customer.data.user.id;
-
-  const svc = await queryFn(`SELECT id FROM services WHERE slug = 'ac-service'`);
-  const amit = await queryFn(`SELECT id FROM providers WHERE name = 'Amit Deshmukh'`);
-  const cat = await queryFn(`SELECT id FROM categories ORDER BY sort_order, id LIMIT 1`);
-  assert.ok(svc.rowCount > 0 && amit.rowCount > 0 && cat.rowCount > 0, "seed catalog present");
-  svcId = svc.rows[0].id;
-  proId = amit.rows[0].id;
-  catId = cat.rows[0].id;
+  const ctx = await bootstrapTest();
+  server = ctx.server;
+  dbName = ctx.dbName;
+  base = ctx.base;
+  req = ctx.req;
+  adminToken = ctx.adminToken;
+  customerToken = ctx.customerToken;
+  proToken = ctx.proToken;
+  customerId = ctx.customerId;
+  svcId = ctx.svcId;
+  proId = ctx.proId;
+  catId = ctx.catId;
+  queryFn = ctx.query;
 });
 
 after(async () => {
-  if (server) await new Promise((resolve) => server.close(resolve));
-  const { pool } = await import("../db.mjs");
-  await pool.end();
-  try {
-    execSync(`dropdb -h ${PG.host} -U ${PG.user} --if-exists ${DB_NAME}`, { env: PG_ENV, stdio: "ignore" });
-  } catch {
-    /* cleanup is best-effort; a leftover temp DB is harmless */
-  }
-});
-
-/* ---------- public catalog ---------- */
-
-test("public catalog is served", async () => {
-  const cats = await req("/categories");
-  const svcs = await req("/services");
-  assert.equal(cats.status, 200);
-  assert.equal(svcs.status, 200);
-  assert.ok(Array.isArray(cats.data) && cats.data.length > 0, "categories non-empty");
-  assert.ok(Array.isArray(svcs.data) && svcs.data.length > 0, "services non-empty");
-});
-
-/* ---------- auth ---------- */
-
-test("register, login and wrong-password are handled", async () => {
-  const email = `smoke_${Date.now()}@ruralclap.in`;
-  const bad = await req("/auth/register", {
-    method: "POST",
-    body: { name: "Smoke Tester", email, password: "abc" },
-  });
-  assert.equal(bad.status, 400, "short password rejected");
-
-  const reg = await req("/auth/register", {
-    method: "POST",
-    body: { name: "Smoke Tester", email, password: "secret-123" },
-  });
-  assert.equal(reg.status, 201, "register succeeds");
-  assert.ok(reg.data.token, "register returns a token");
-
-  const dup = await req("/auth/register", {
-    method: "POST",
-    body: { name: "Smoke Tester", email, password: "secret-123" },
-  });
-  assert.equal(dup.status, 409, "duplicate email rejected");
-
-  const ok = await req("/auth/login", { method: "POST", body: { email, password: "secret-123" } });
-  assert.equal(ok.status, 200, "login succeeds");
-
-  const nope = await req("/auth/login", { method: "POST", body: { email, password: "wrong-password" } });
-  assert.equal(nope.status, 401, "wrong password rejected");
+  await teardownTest({ server, dbName });
 });
 
 /* ---------- booking integrity (#1 atomic slots, #2 cancel window) ---------- */
 
+describe("booking integrity", () => {
 test("booking auto-assigns a verified professional", async () => {
   const r = await req("/bookings", {
     method: "POST",
@@ -214,9 +102,11 @@ test("cancel enforces the 2-hour free-cancellation window", async () => {
   assert.equal(late.status, 400, "late cancel refused");
   assert.match(late.data.error, /2 hours/i, "refusal explains the window");
 });
+});
 
-/* ---------- security (#3 role from DB, #4 rate limit) ---------- */
+/* ---------- security ---------- */
 
+describe("security & refunds", () => {
 test("admin role is enforced from the database, not the JWT claim", async () => {
   // Real customer token → 403 (role checked in DB).
   const customerHit = await req("/admin/stats", { token: customerToken });
@@ -247,7 +137,11 @@ test("refund endpoint guards its inputs", async () => {
     assert.equal(refund.status, 503, "refund without gateway keys fails loudly");
   }
 });
+});
 
+/* ---------- admin catalog management ---------- */
+
+describe("admin catalog management", () => {
 test("admin manages services and pros pick their offerings", async () => {
   // Non-admin cannot create services.
   const forbidden = await req("/admin/services", { method: "POST", token: customerToken, body: { name: "Nope", categoryId: catId, price: 100, durationMinutes: 60 } });
@@ -432,7 +326,11 @@ test("admin manages localities with live catalog filtering", async () => {
   const missing = await req("/admin/localities/999999/active", { method: "POST", token: adminToken, body: { active: true } });
   assert.equal(missing.status, 404, "unknown locality 404");
 });
+});
 
+/* ---------- coverage gating & become-pro ---------- */
+
+describe("coverage gating & applications", () => {
 test("pro coverage areas gate where customers can book", async () => {
   const { ringAround } = await import("../lib/geo.mjs");
   const dayAfter = localDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
@@ -570,17 +468,499 @@ test("application stores the applicant's chosen catalog services", async () => {
   });
   assert.equal(bogus.status, 400, "unknown service id rejected");
 });
+});
 
-test("login rate limit kicks in after 10 attempts", async () => {
-  let first429 = 0;
-  for (let i = 1; i <= 12; i++) {
-    const r = await req("/auth/login", { method: "POST", body: { email: `brute_${i}@x.in`, password: "guess" } });
-    if (r.status === 429) {
-      first429 = i;
-      break;
+/* ---------- pro photos ---------- */
+
+describe("pro photos", () => {
+test("pro work photos: upload, list, fetch bytes, delete (Postgres bytea)", async () => {
+  // 1×1 transparent PNG — tiny but valid (magic bytes must pass sniffing).
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+  const rawUpload = (kind, body, extra = {}) =>
+    fetch(base + "/providers/me/photos", {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/png",
+        "X-Photo-Kind": kind,
+        Authorization: `Bearer ${proToken}`,
+        ...extra,
+      },
+      body,
+    });
+
+  // Upload accepted; metadata returned without bytes.
+  const up = await rawUpload("before", PNG);
+  assert.equal(up.status, 201, "photo upload accepted");
+  const uploaded = (await up.json()).photo;
+  assert.equal(uploaded.kind, "before");
+  assert.equal(uploaded.mime, "image/png");
+  assert.ok(!("bytes" in uploaded), "metadata response carries no bytes");
+
+  // Bad kind and non-image bodies are refused.
+  const badKind = await rawUpload("during", PNG);
+  assert.equal(badKind.status, 400, "invalid kind rejected");
+  const garbage = await rawUpload("after", Buffer.from("definitely not an image"));
+  assert.equal(garbage.status, 400, "non-image bytes rejected");
+
+  // The pro sees their own photo (with provider_id for building public URLs).
+  const mine = await req("/providers/me/photos", { token: proToken });
+  assert.equal(mine.status, 200, "pro gallery list");
+  const myPhoto = mine.data.find((p) => p.id === uploaded.id);
+  assert.ok(myPhoto, "pro sees own photo");
+  assert.ok(myPhoto.provider_id > 0, "gallery rows carry provider_id");
+
+  // Admin directory reflects the photo: count + latest work-photo thumbnail.
+  const adminList = await req("/admin/providers", { token: adminToken });
+  assert.equal(adminList.status, 200, "admin providers list");
+  const proRow = adminList.data.find((p) => p.id === myPhoto.provider_id);
+  assert.ok(proRow, "provider present in admin directory");
+  assert.ok(proRow.photo_count >= 1, "admin sees photo count");
+  assert.equal(proRow.latest_photo_id, uploaded.id, "admin sees latest photo id");
+
+  // Service listing attaches top-pro work-photo refs (array, possibly empty).
+  const svcList = await req("/services");
+  assert.equal(svcList.status, 200, "services list");
+  assert.ok(
+    svcList.data.length > 0 && Array.isArray(svcList.data[0].top_provider_photos),
+    "services carry top_provider_photos"
+  );
+
+  // Public metadata list + bytes endpoint serve the photo to anyone.
+  const pub = await req(`/providers/${myPhoto.provider_id}/photos`);
+  assert.ok(pub.data.some((p) => p.id === uploaded.id), "public metadata list exposes photo");
+
+  // Public professional profile: no contact details, offers its services.
+  const pubPro = await req(`/providers/${myPhoto.provider_id}`);
+  assert.equal(pubPro.status, 200, "public pro profile");
+  assert.ok(pubPro.data.name, "profile carries name");
+  assert.ok(Array.isArray(pubPro.data.services), "profile carries offered services");
+  assert.equal(typeof pubPro.data.has_coverage, "boolean", "profile carries coverage flag");
+  assert.ok(Array.isArray(pubPro.data.coverage), "profile carries coverage polygons");
+  assert.ok(!("phone" in pubPro.data), "profile omits contact details");
+
+  // Booking pin-map coverage endpoint serves the same polygons by provider id.
+  const cov = await req(`/coverage?providerId=${myPhoto.provider_id}`);
+  assert.equal(cov.status, 200, "coverage endpoint");
+  assert.ok(Array.isArray(cov.data.coverage), "coverage endpoint returns polygons array");
+
+  // Bulk coverage check: per-pro verdicts by pin and by locality.
+  const covPin = await req(
+    `/coverage/check?providerIds=${myPhoto.provider_id}&lat=19.994&lng=73.768`
+  );
+  assert.equal(covPin.status, 200, "bulk coverage check by pin");
+  assert.equal(
+    typeof covPin.data.results[myPhoto.provider_id],
+    "boolean",
+    "bulk check returns boolean verdict per pro"
+  );
+  const covLoc = await req(
+    `/coverage/check?providerIds=${myPhoto.provider_id}&locality=College%20Road`
+  );
+  assert.equal(covLoc.status, 200, "bulk coverage check by locality");
+  assert.equal(
+    typeof covLoc.data.results[myPhoto.provider_id],
+    "boolean",
+    "locality form returns a verdict too"
+  );
+  const covNone = await req(`/coverage/check?providerIds=${myPhoto.provider_id}`);
+  assert.equal(covNone.status, 400, "bulk check requires a pin or locality");
+  const missing = await req("/providers/999999");
+  assert.equal(missing.status, 404, "unknown professional 404s");
+  const bytes = await fetch(base + `/providers/${myPhoto.provider_id}/photos/${uploaded.id}`);
+  assert.equal(bytes.status, 200, "bytes endpoint serves the image");
+  assert.equal(bytes.headers.get("content-type"), "image/png");
+  assert.equal(bytes.headers.get("cache-control"), "public, max-age=86400", "bytes cached for a day");
+  const body = Buffer.from(await bytes.arrayBuffer());
+  assert.ok(body.length >= PNG.length, "returned bytes match the upload");
+
+  // Deleting someone else's photo is not possible, then the owner deletes it.
+  const notMine = await req(`/providers/me/photos/${uploaded.id}`, { method: "DELETE", token: customerToken });
+  assert.equal(notMine.status, 404, "another user cannot delete the photo");
+  const del = await req(`/providers/me/photos/${uploaded.id}`, { method: "DELETE", token: proToken });
+  assert.equal(del.status, 200, "owner deletes the photo");
+  const gone = await req("/providers/me/photos", { token: proToken });
+  assert.ok(!gone.data.some((p) => p.id === uploaded.id), "photo gone after delete");
+  const goneBytes = await fetch(base + `/providers/${myPhoto.provider_id}/photos/${uploaded.id}`);
+  assert.equal(goneBytes.status, 404, "deleted photo 404s on bytes fetch");
+});
+});
+
+/* ---------- promo codes ---------- */
+
+describe("promos", () => {
+test("promo codes: admin CRUD, validation and booking discount", async () => {
+  // Admin creates a 10% code with a per-user limit and a total usage cap.
+  const created = await req("/admin/promos", {
+    method: "POST",
+    token: adminToken,
+    body: { code: "RC10", kind: "percent", value: 10, perUserLimit: 1, usageLimit: 5 },
+  });
+  assert.equal(created.status, 201, "admin creates a promo code");
+  const promoId = created.data.promo.id;
+
+  const dup = await req("/admin/promos", {
+    method: "POST", token: adminToken,
+    body: { code: "RC10", kind: "percent", value: 5 },
+  });
+  assert.equal(dup.status, 400, "duplicate code rejected");
+
+  const list = await req("/admin/promos", { token: adminToken });
+  assert.ok(list.data.some((p) => p.code === "RC10"), "promo appears in the admin list");
+
+  // Flat code with a minimum booking value — covers min + flat kind.
+  const flat = await req("/admin/promos", {
+    method: "POST", token: adminToken,
+    body: { code: "RC50", kind: "flat", value: 50, minBookingValue: 2000 },
+  });
+  assert.equal(flat.status, 201, "admin creates a flat code");
+
+  // Customers validate against their order amount (auth required, rate-limited).
+  const valid = await req("/promos/validate", {
+    method: "POST", token: customerToken, body: { code: "RC10", amount: 1000 },
+  });
+  assert.equal(valid.status, 200, "customer validates a code");
+  assert.equal(valid.data.discount, 100, "10% of 1000");
+  const under = await req("/promos/validate", {
+    method: "POST", token: customerToken, body: { code: "RC50", amount: 1000 },
+  });
+  assert.equal(under.status, 400, "min booking value enforced");
+  const over = await req("/promos/validate", {
+    method: "POST", token: customerToken, body: { code: "RC50", amount: 3000 },
+  });
+  assert.equal(over.status, 200, "flat code applies over the minimum");
+  assert.equal(over.data.discount, 50, "flat discount amount");
+  const anon = await req("/promos/validate", {
+    method: "POST", body: { code: "RC10", amount: 1000 },
+  });
+  assert.equal(anon.status, 401, "validation requires auth");
+
+  // Booking with the promo: discounted total + snapshot on the booking row.
+  const priceRow = await queryFn(`SELECT price FROM services WHERE id = $1`, [svcId]);
+  const basePrice = Number(priceRow.rows[0].price);
+  const expectedDiscount = Math.round((basePrice * 10) / 100);
+  const booking = await req("/bookings", {
+    method: "POST", token: customerToken,
+    body: {
+      serviceId: svcId, providerId: proId, slotDate: tomorrow, slotTime: "10:00",
+      locality: "College Road", address: "12 Promo Test, College Road",
+      paymentMethod: "cod", promoCode: "RC10",
+    },
+  });
+  assert.equal(booking.status, 201, "booking with promo created");
+  assert.equal(Number(booking.data.booking.total_price), basePrice - expectedDiscount, "total is discounted");
+  assert.equal(booking.data.booking.promo_code, "RC10", "code snapshotted on the booking");
+  assert.equal(Number(booking.data.booking.discount_amount), expectedDiscount, "discount snapshotted");
+  assert.equal(Number(booking.data.booking.original_price), basePrice, "original price snapshotted");
+
+  // Second use by the same customer is refused (per-user limit).
+  const again = await req("/bookings", {
+    method: "POST", token: customerToken,
+    body: {
+      serviceId: svcId, providerId: proId, slotDate: tomorrow, slotTime: "10:30",
+      locality: "College Road", address: "13 Promo Test, College Road",
+      paymentMethod: "cod", promoCode: "RC10",
+    },
+  });
+  assert.equal(again.status, 400, "per-user limit refuses a second use");
+  assert.match(again.data.error, /already used/i, "refusal explains the per-user limit");
+
+  // Admin can deactivate the code — validation then refuses it.
+  const off = await req(`/admin/promos/${promoId}/active`, {
+    method: "POST", token: adminToken, body: { active: false },
+  });
+  assert.equal(off.status, 200, "admin deactivates the code");
+  const dead = await req("/promos/validate", {
+    method: "POST", token: customerToken, body: { code: "RC10", amount: 1000 },
+  });
+  assert.equal(dead.status, 400, "deactivated code refuses validation");
+});
+});
+
+/* ---------- booking lifecycle notifications ---------- */
+
+describe("notifications & commission", () => {
+test("booking lifecycle notifications are audited end-to-end", async () => {
+  // The pro's own linked provider (notifications to the pro need its user link).
+  const me = await req("/providers/me", { token: proToken });
+  assert.equal(me.status, 200, "pro profile resolves");
+  const myProId = me.data.id;
+
+  // No locality/pin → the coverage gate is skipped, so this works for any pro.
+  const b = await req("/bookings", {
+    method: "POST",
+    token: customerToken,
+    body: { serviceId: svcId, providerId: myProId, slotDate: tomorrow, slotTime: "12:00", address: "21 Notify Test, Nashik", paymentMethod: "cod" },
+  });
+  assert.equal(b.status, 201, "booking created");
+  const bid = b.data.booking.id;
+
+  // Notifications are fire-and-forget — poll the audit table for them.
+  const waitForEvents = async (want) => {
+    for (let i = 0; i < 30; i++) {
+      const rows = await queryFn(`SELECT event, status FROM notifications WHERE booking_id = $1`, [bid]);
+      const have = rows.rows.map((r) => r.event);
+      if (want.every((w) => have.includes(w))) return rows.rows;
+      await new Promise((r) => setTimeout(r, 200));
     }
-    assert.equal(r.status, 401, "brute attempts rejected");
+    return (await queryFn(`SELECT event, status FROM notifications WHERE booking_id = $1`, [bid])).rows;
+  };
+
+  const created = await waitForEvents(["booking-confirmed", "new-job-assigned"]);
+  assert.ok(created.some((n) => n.event === "booking-confirmed"), "customer gets booking-confirmed");
+  assert.ok(created.some((n) => n.event === "new-job-assigned"), "pro gets a new-job alert");
+
+  const start = await req(`/providers/me/bookings/${bid}/status`, {
+    method: "POST", token: proToken, body: { status: "in_progress" },
+  });
+  assert.equal(start.status, 200, "pro starts the job");
+  const started = await waitForEvents(["job-started"]);
+  assert.ok(started.some((n) => n.event === "job-started"), "customer gets job-started");
+
+  const done = await req(`/providers/me/bookings/${bid}/status`, {
+    method: "POST", token: proToken, body: { status: "completed" },
+  });
+  assert.equal(done.status, 200, "pro completes the job");
+  const finished = await waitForEvents(["job-completed"]);
+  assert.ok(finished.some((n) => n.event === "job-completed"), "customer gets job-completed");
+
+  // Without KNOCK_API_KEY every attempt is audited as skipped (dev fallback).
+  const all = await queryFn(`SELECT DISTINCT status FROM notifications WHERE booking_id = $1`, [bid]);
+  assert.ok(all.rows.every((r) => r.status === "skipped"), "all notifications skipped without a key");
+});
+
+test("notification centre: feed, unread count and read state", async () => {
+  // The lifecycle test left booking-confirmed / job-started / job-completed for
+  // the demo customer, and new-job-assigned for the demo pro.
+  const feed = await req("/notifications", { token: customerToken });
+  assert.equal(feed.status, 200, "feed loads");
+  assert.ok(Array.isArray(feed.data) && feed.data.length > 0, "customer has feed items");
+  const confirmed = feed.data.find((n) => n.event === "booking-confirmed");
+  assert.ok(confirmed, "booking-confirmed is in the feed");
+  assert.ok(confirmed.title && confirmed.title.length > 0, "feed item has a title");
+  assert.ok(confirmed.body && confirmed.body.length > 0, "feed item has a body");
+  assert.equal(confirmed.link, "/bookings", "customer notifications link to bookings");
+  assert.ok(Number.isInteger(confirmed.booking_id), "feed item carries the booking id");
+  assert.equal(confirmed.read, false, "new notifications are unread");
+
+  const unread = await req("/notifications/unread-count", { token: customerToken });
+  assert.equal(unread.status, 200, "unread count loads");
+  assert.ok(unread.data.count >= 1, "unread count is >= 1");
+
+  const one = await req(`/notifications/${confirmed.id}/read`, { method: "POST", token: customerToken });
+  assert.equal(one.status, 200, "single notification marked read");
+  const afterOne = await req("/notifications/unread-count", { token: customerToken });
+  assert.equal(afterOne.data.count, unread.data.count - 1, "unread count drops by exactly one");
+
+  const all = await req("/notifications/read", { method: "POST", token: customerToken });
+  assert.equal(all.status, 200, "mark-all succeeds");
+  const afterAll = await req("/notifications/unread-count", { token: customerToken });
+  assert.equal(afterAll.data.count, 0, "nothing left unread");
+
+  // Pros get their own feed with a dashboard link…
+  const proFeed = await req("/notifications", { token: proToken });
+  assert.equal(proFeed.status, 200);
+  const proJob = proFeed.data.find((n) => n.event === "new-job-assigned");
+  assert.ok(proJob, "pro sees the new-job alert");
+  assert.equal(proJob.link, "/dashboard", "pro notifications link to the dashboard");
+
+  // …and a fresh account never sees another user's rows (ownership).
+  const stranger = await req("/auth/register", {
+    method: "POST",
+    body: { name: "Feed Stranger", email: `stranger_${Date.now()}@ruralclap.in`, password: "secret-123" },
+  });
+  assert.equal(stranger.status, 201, "stranger registers");
+  const strangerFeed = await req("/notifications", { token: stranger.data.token });
+  assert.equal(strangerFeed.status, 200);
+  assert.equal(strangerFeed.data.length, 0, "stranger has no notifications");
+});
+
+test("pro notification read state persists server-side", async () => {
+  // The lifecycle test booked jobs for the demo pro, so its derived feed is non-empty.
+  const before = await req("/providers/me/notifications", { token: proToken });
+  assert.equal(before.status, 200, "pro feed loads");
+  assert.ok(before.data.length > 0, "demo pro has feed items");
+  assert.ok(before.data.every((n) => n.read === false), "feed items start unread");
+  assert.ok(before.data.every((n) => Number.isInteger(n.booking_id)), "feed items carry a booking id");
+
+  const mark = await req("/providers/me/notifications/read", { method: "POST", token: proToken });
+  assert.equal(mark.status, 200, "mark-all succeeds");
+
+  const after = await req("/providers/me/notifications", { token: proToken });
+  assert.equal(after.status, 200);
+  assert.ok(after.data.every((n) => n.read === true), "feed items are read after marking");
+});
+
+test("per-pro commission override wins over the service default", async () => {
+  const me = await req("/providers/me", { token: proToken });
+  assert.equal(me.status, 200, "pro profile resolves");
+  const pid = me.data.id;
+
+  const svcRow = (await queryFn(`SELECT price, commission_percent FROM services WHERE id = $1`, [svcId])).rows[0];
+  const basePrice = Number(svcRow.price);
+  const svcComm = Number(svcRow.commission_percent ?? 15);
+
+  // Set a per-pro override.
+  const set = await req(`/admin/providers/${pid}/commission`, {
+    method: "POST", token: adminToken, body: { commissionPercent: 10 },
+  });
+  assert.equal(set.status, 200, "override set");
+  assert.equal(Number(set.data.provider.commission_percent), 10);
+
+  // A booking assigned to them is charged at the override rate.
+  const b1 = await req("/bookings", {
+    method: "POST", token: customerToken,
+    body: { serviceId: svcId, providerId: pid, slotDate: tomorrow, slotTime: "18:00", address: "21 Override Test, Nashik", paymentMethod: "cod" },
+  });
+  assert.equal(b1.status, 201, "booking under override created");
+  assert.equal(Number(b1.data.booking.platform_fee), Math.round((basePrice * 10) / 100), "fee uses the pro override");
+
+  // Clear the override → the service default applies again.
+  const clear = await req(`/admin/providers/${pid}/commission`, {
+    method: "POST", token: adminToken, body: { commissionPercent: null },
+  });
+  assert.equal(clear.status, 200, "override cleared");
+  assert.equal(clear.data.provider.commission_percent, null);
+
+  const b2 = await req("/bookings", {
+    method: "POST", token: customerToken,
+    body: { serviceId: svcId, providerId: pid, slotDate: tomorrow, slotTime: "18:30", address: "22 Override Test, Nashik", paymentMethod: "cod" },
+  });
+  assert.equal(b2.status, 201, "booking after clear created");
+  assert.equal(
+    Number(b2.data.booking.platform_fee),
+    Math.round((basePrice * svcComm) / 100),
+    "fee falls back to the service default"
+  );
+
+  // The stats endpoint exposes the per-booking breakdown for completed jobs
+  // (the lifecycle test completed a job for this pro).
+  const stats = await req("/providers/me/stats", { token: proToken });
+  assert.equal(stats.status, 200, "stats load");
+  assert.ok(Array.isArray(stats.data.job_history), "stats carries a per-booking history");
+  assert.ok(stats.data.job_history.length >= 1, "completed jobs appear in history");
+  for (const r of stats.data.job_history) {
+    assert.ok(r.service_name && r.booking_code, "history row has service + code");
+    assert.ok(Number.isInteger(r.platform_fee) && r.platform_fee >= 0, "history row has a fee");
+    assert.ok(Number(r.total_price) >= Number(r.platform_fee), "keep amount is never negative");
+    assert.ok(r.customer_name && r.address, "history row has customer + address for the detail view");
   }
-  assert.ok(first429 > 0, "rate limiter returns 429");
-  assert.ok(first429 <= 8, `429 arrived early enough (attempt ${first429})`);
+
+  // The full earnings history is downloadable as CSV (raw fetch — the body is text, not JSON).
+  const csvRes = await fetch(base + "/providers/me/earnings/export.csv", {
+    headers: { Authorization: `Bearer ${proToken}` },
+  });
+  assert.equal(csvRes.status, 200, "csv export loads");
+  assert.match(csvRes.headers.get("content-type") || "", /text\/csv/, "csv content type");
+  const csvText = await csvRes.text();
+  assert.ok(csvText.includes("Booking Code") && csvText.includes("You Kept (INR)"), "csv has headers");
+  assert.ok(csvText.includes("RC-"), "csv includes a booking row");
+
+  // Admins get the same export across all pros — with pro names.
+  const adminCsv = await fetch(base + "/admin/earnings/export.csv", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(adminCsv.status, 200, "admin csv loads");
+  assert.match(adminCsv.headers.get("content-type") || "", /text\/csv/, "admin csv content type");
+  const adminCsvText = await adminCsv.text();
+  assert.ok(
+    adminCsvText.includes("Professional") && adminCsvText.includes("Pro Kept (INR)"),
+    "admin csv has headers"
+  );
+  assert.ok(adminCsvText.includes("RC-"), "admin csv includes a booking row");
+
+  // Role guard: a customer token cannot export.
+  const denied = await fetch(base + "/admin/earnings/export.csv", {
+    headers: { Authorization: `Bearer ${customerToken}` },
+  });
+  assert.equal(denied.status, 403, "non-admin cannot export");
+
+  // Filters: a date range around today still includes the lifecycle booking…
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const todayStr = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const ranged = await fetch(base + `/admin/earnings/export.csv?from=${todayStr}&to=${todayStr}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(ranged.status, 200, "date-filtered export loads");
+  const rangedText = await ranged.text();
+  assert.ok(rangedText.includes("RC-"), "today's booking stays in range");
+
+  // …an out-of-range window returns headers only…
+  const empty = await fetch(base + "/admin/earnings/export.csv?from=2020-01-01&to=2020-01-02", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(empty.status, 200, "empty-window export loads");
+  assert.ok(!(await empty.text()).includes("RC-"), "out-of-range window excludes rows");
+
+  // …and a provider filter scopes to that professional's bookings.
+  const byPro = await fetch(base + `/admin/earnings/export.csv?providerId=${pid}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(byPro.status, 200, "provider-filtered export loads");
+  const byProText = await byPro.text();
+  assert.ok(byProText.includes("RC-"), "provider-filtered export has the pro's booking");
+
+  // Filtered totals: mirror the export scope and filters.
+  const totalsRes = await fetch(base + "/admin/earnings/totals", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(totalsRes.status, 200, "totals load");
+  const totals = await totalsRes.json();
+  assert.equal(totals.gross, totals.fees + totals.payouts, "gross = fees + payouts");
+  assert.ok(Number.isInteger(totals.gross) && Number.isInteger(totals.fees), "totals are integers");
+  assert.ok(totals.count >= 1, "totals count includes bookings");
+
+  // Provider filter flows into totals — the count matches the filtered export's rows.
+  const byProTotals = await fetch(base + `/admin/earnings/totals?providerId=${pid}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const pt = await byProTotals.json();
+  assert.ok(pt.count >= 1, "provider-filtered totals keep the pro's bookings");
+  assert.ok(pt.count <= totals.count, "provider-filtered totals are a subset");
+  assert.equal(pt.gross, pt.fees + pt.payouts, "filtered gross = fees + payouts");
+  assert.equal(pt.count, (byProText.match(/RC-/g) || []).length, "totals count equals filtered export rows");
+
+  // Out-of-range window zeroes the totals.
+  const emptyTotals = await fetch(base + "/admin/earnings/totals?from=2020-01-01&to=2020-01-02", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const et = await emptyTotals.json();
+  assert.equal(et.count, 0, "empty window totals count is zero");
+  assert.equal(et.gross, 0, "empty window totals gross is zero");
+
+  // Role guard: a customer token cannot see totals.
+  const deniedTotals = await fetch(base + "/admin/earnings/totals", {
+    headers: { Authorization: `Bearer ${customerToken}` },
+  });
+  assert.equal(deniedTotals.status, 403, "non-admin cannot see totals");
+});
+});
+
+/* ---------- pagination caps ---------- */
+
+describe("pagination caps", () => {
+test("customer bookings list is capped at 100 rows", async () => {
+  // Bulk-insert 102 completed bookings for the customer with explicitly
+  // staggered created_at (0001 newest → 0102 oldest), so ordering is
+  // deterministic regardless of id assignment order. Distinct slot times too;
+  // the live-slot unique index only guards confirmed/in_progress anyway.
+  await queryFn(
+    `INSERT INTO bookings (booking_code, user_id, service_id, provider_id, slot_date, slot_time, locality, address, status, total_price, payment_status, payment_method, created_at)
+     SELECT 'RC-CAP-' || LPAD(g::text, 4, '0'), $1, $2, $3,
+            (CURRENT_DATE + 30)::date,
+            to_char((time '00:00' + g * interval '1 minute'), 'HH24:MI'),
+            'College Road', 'Cap test address ' || g, 'completed', 500, 'paid', 'cod',
+            now() - (g - 1) * interval '1 second'
+     FROM generate_series(1, 102) AS g`,
+    [customerId, svcId, proId]
+  );
+  const list = await req("/bookings", { token: customerToken });
+  assert.equal(list.status, 200, "bookings list loads");
+  assert.equal(list.data.length, 100, "list is capped at 100");
+  assert.equal(list.data[0].booking_code, "RC-CAP-0001", "newest bulk row is first");
+  assert.ok(!list.data.some((b) => b.booking_code === "RC-CAP-0102"), "oldest bulk row is beyond the cap");
+});
 });

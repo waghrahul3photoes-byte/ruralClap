@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { track } from "../lib/analytics";
 import type { Category, Service } from "../lib/types";
 import { BRAND, CATEGORY_ICONS, DEFAULT_ICON, TRUST_POINTS } from "../lib/constants";
 import { formatINR } from "../lib/utils";
@@ -49,7 +50,16 @@ const HERO_CARDS = [
 
 function SnowflakeIcon({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={style}
+    >
       <line x1="2" x2="22" y1="12" y2="12" />
       <line x1="12" x2="12" y1="2" y2="22" />
       <path d="m20 16-4-4 4-4" />
@@ -62,7 +72,16 @@ function SnowflakeIcon({ className, style }: { className?: string; style?: React
 
 function ScissorsIcon({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={style}
+    >
       <circle cx="6" cy="6" r="3" />
       <path d="M8.12 8.12 12 12" />
       <path d="M20 4 8.12 15.88" />
@@ -83,10 +102,7 @@ export default function Landing() {
   useEffect(() => {
     (async () => {
       try {
-        const [cats, pops] = await Promise.all([
-          api<Category[]>("/categories"),
-          api<Service[]>("/services?popular=1"),
-        ]);
+        const [cats, pops] = await Promise.all([api<Category[]>("/categories"), api<Service[]>("/services?popular=1")]);
         setCategories(cats);
         setPopular(pops);
       } catch {
@@ -108,6 +124,7 @@ export default function Landing() {
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    track("search", { query: query.trim() || "(all)", source: "landing_hero" });
     navigate(query.trim() ? `/services?q=${encodeURIComponent(query.trim())}` : "/services");
   };
 
@@ -144,19 +161,27 @@ export default function Landing() {
                 <span className="bg-gradient-to-r from-brand-700 to-brand-500 bg-clip-text text-transparent">
                   at your doorstep
                 </span>
-                <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 200 9" fill="none" preserveAspectRatio="none">
+                <svg
+                  className="absolute -bottom-2 left-0 w-full"
+                  viewBox="0 0 200 9"
+                  fill="none"
+                  preserveAspectRatio="none"
+                >
                   <path d="M2 7C50 2 150 2 198 6" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
                 </svg>
               </span>{" "}
               in {BRAND.toLowerCase()}
             </h1>
             <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-600">
-              Salon, cleaning, plumbers, electricians, AC repair & more — booked in 60 seconds
-              with verified professionals, fixed prices and a 30-day warranty.
+              Salon, cleaning, plumbers, electricians, AC repair & more — booked in 60 seconds with verified
+              professionals, fixed prices and a 30-day warranty.
             </p>
 
             {/* Search */}
-            <form onSubmit={onSearch} className="mt-7 flex max-w-lg items-center gap-2 rounded-2xl border border-brand-900/10 bg-white p-2 shadow-lift">
+            <form
+              onSubmit={onSearch}
+              className="mt-7 flex max-w-lg items-center gap-2 rounded-2xl border border-brand-900/10 bg-white p-2 shadow-lift"
+            >
               <Search className="ml-2 h-5 w-5 shrink-0 text-brand-600" />
               <input
                 value={query}
@@ -174,7 +199,10 @@ export default function Landing() {
               {["AC Service", "Home Cleaning", "Plumber", "Bridal Makeup", "Pest Control"].map((c) => (
                 <button
                   key={c}
-                  onClick={() => navigate(`/services?q=${encodeURIComponent(c)}`)}
+                  onClick={() => {
+                    track("quick_search", { query: c });
+                    navigate(`/services?q=${encodeURIComponent(c)}`);
+                  }}
                   className="rounded-full border border-brand-900/10 bg-white/70 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-all hover:border-brand-600 hover:text-brand-800"
                 >
                   {c}
@@ -238,12 +266,13 @@ export default function Landing() {
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white">
                   <CalendarCheck className="h-3.5 w-3.5" />
                 </span>
-                <p className="text-xs font-bold text-emerald-800">
-                  Booking confirmed · RC-7K2F91
-                </p>
+                <p className="text-xs font-bold text-emerald-800">Booking confirmed · RC-7K2F91</p>
               </div>
 
-              <div className="absolute -right-4 top-6 animate-float rounded-xl bg-white px-3.5 py-2.5 shadow-lift" style={{ animationDelay: "0.6s" }}>
+              <div
+                className="absolute -right-4 top-6 animate-float rounded-xl bg-white px-3.5 py-2.5 shadow-lift"
+                style={{ animationDelay: "0.6s" }}
+              >
                 <p className="flex items-center gap-1.5 text-xs font-bold text-brand-900">
                   <BadgeCheck className="h-4 w-4 text-emerald-500" /> Verified pro arriving
                 </p>
@@ -279,6 +308,7 @@ export default function Landing() {
                 <Link
                   key={c.slug}
                   to={`/services?category=${c.slug}`}
+                  onClick={() => track("category_click", { category: c.slug })}
                   className="group rounded-2xl border border-brand-900/8 bg-white p-4 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
                 >
                   <span
@@ -361,9 +391,7 @@ export default function Landing() {
               key={s.step}
               className="relative overflow-hidden rounded-2xl border border-brand-900/8 bg-white p-6 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
             >
-              <span className="absolute -right-2 -top-4 text-7xl font-extrabold text-brand-900/5">
-                {s.step}
-              </span>
+              <span className="absolute -right-2 -top-4 text-7xl font-extrabold text-brand-900/5">{s.step}</span>
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-800 text-amber-300">
                 {s.icon}
               </span>
@@ -407,12 +435,24 @@ export default function Landing() {
               <br className="hidden sm:block" /> we're everywhere in Nashik
             </h3>
             <p className="mt-2 text-sm text-slate-600">
-              Expanding to every pincode of the city — from the MIDC belts of Satpur to the villas
-              of Serene Meadows.
+              Expanding to every pincode of the city — from the MIDC belts of Satpur to the villas of Serene Meadows.
             </p>
           </div>
           <div className="flex max-w-md flex-wrap gap-2">
-            {["Ambad", "Satpur", "Cidco", "Indira Nagar", "College Road", "Gangapur Road", "Mahatma Nagar", "Canada Corner", "Panchavati", "Nashik Road", "Mhasrul", "Wadala Naka"].map((l) => (
+            {[
+              "Ambad",
+              "Satpur",
+              "Cidco",
+              "Indira Nagar",
+              "College Road",
+              "Gangapur Road",
+              "Mahatma Nagar",
+              "Canada Corner",
+              "Panchavati",
+              "Nashik Road",
+              "Mhasrul",
+              "Wadala Naka",
+            ].map((l) => (
               <span
                 key={l}
                 className="rounded-full border border-brand-900/10 bg-cream px-3 py-1.5 text-xs font-semibold text-brand-900"
@@ -439,15 +479,20 @@ export default function Landing() {
                 <span className="font-marathi text-2xl font-bold"> · पुण्यनगरीत</span>
               </h3>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-brand-950/80">
-                Join Nashik's fastest growing partner network. Free training, work tools, insurance
-                and steady customer flow — no shop, no banners, no middlemen.
+                Join Nashik's fastest growing partner network. Free training, work tools, insurance and steady customer
+                flow — no shop, no banners, no middlemen.
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
               <Button to="/become-pro" size="lg" className="bg-brand-950 text-white hover:bg-brand-900">
                 <Wrench className="h-5 w-5" /> Become a Professional
               </Button>
-              <Button to="/services" size="lg" variant="outline" className="border-brand-950/25 bg-white/50 hover:bg-white">
+              <Button
+                to="/services"
+                size="lg"
+                variant="outline"
+                className="border-brand-950/25 bg-white/50 hover:bg-white"
+              >
                 <Clock className="h-5 w-5" /> Book a Service
               </Button>
             </div>
