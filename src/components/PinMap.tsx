@@ -32,8 +32,10 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef, className = "
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const coverageRef = useRef<GeoPolygon[]>(coverage);
   const valueRef = useRef<LatLng | null>(value);
+  const onPickRef = useRef(onPick);
   coverageRef.current = coverage;
   valueRef.current = value;
+  onPickRef.current = onPick;
 
   // Frame the pro's zones when they load (skipped once a pin is already down).
   const fitCoverage = (map: maplibregl.Map, polys: GeoPolygon[]) => {
@@ -149,7 +151,7 @@ function MapLibrePinMap({ value, onPick, coverage = [], handleRef, className = "
       clear: () => {
         markerRef.current?.remove();
         markerRef.current = null;
-        onPick(null);
+        onPickRef.current(null);
       },
     }),
     []
@@ -169,8 +171,10 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef, className = "h-
   const polyRef = useRef<google.maps.Polygon[]>([]);
   const coverageRef = useRef<GeoPolygon[]>(coverage);
   const valueRef = useRef<LatLng | null>(value);
+  const onPickRef = useRef(onPick);
   coverageRef.current = coverage;
   valueRef.current = value;
+  onPickRef.current = onPick;
 
   // Frame the pro's zones when they load (skipped once a pin is already down).
   const fitCoverage = (google: GoogleMaps, map: google.maps.Map, polys: GeoPolygon[]) => {
@@ -257,7 +261,7 @@ function GooglePinMap({ value, onPick, coverage = [], handleRef, className = "h-
       clear: () => {
         markerRef.current?.setMap(null);
         markerRef.current = null;
-        onPick(null);
+        onPickRef.current(null);
       },
     }),
     []

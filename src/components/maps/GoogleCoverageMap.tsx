@@ -31,12 +31,14 @@ export function GoogleCoverageMap({ polygons, onChange, handleRef, localities }:
   const mapRef = useRef<google.maps.Map | null>(null);
   const drawnRef = useRef<google.maps.Polygon[]>([]);
   const polygonsRef = useRef(polygons);
+  const onChangeRef = useRef(onChange);
   const [failed, setFailed] = useState<string | null>(null);
   const [hint, setHint] = useState(true);
 
   useEffect(() => {
     polygonsRef.current = polygons;
-  }, [polygons]);
+    onChangeRef.current = onChange;
+  }, [polygons, onChange]);
 
   useEffect(() => {
     let disposed = false;
@@ -150,7 +152,7 @@ export function GoogleCoverageMap({ polygons, onChange, handleRef, localities }:
       clearAll: () => {
         for (const p of drawnRef.current) p.setMap(null);
         drawnRef.current = [];
-        onChange([]);
+        onChangeRef.current([]);
       },
     }),
     []
