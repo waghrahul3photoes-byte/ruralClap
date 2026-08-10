@@ -3,7 +3,7 @@ import type { AdminPayout } from "../../lib/types";
 import { formatINR, timeAgo } from "../../lib/utils";
 import { Button, EmptyState } from "../../components/ui";
 import { Pagination, ProPayoutBadge, usePaged } from "../dashboard-shared";
-import { PAGE_SIZE } from "./shared";
+import { PAGE_SIZE, TableShell } from "./shared";
 
 /* ---------- payout requests ---------- */
 
@@ -36,18 +36,19 @@ export default function AdminPayouts({
           desc="Withdrawals pros request from their earnings will appear here."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-brand-900/8 bg-white shadow-soft">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-brand-50 text-xs font-bold uppercase tracking-wide text-brand-700">
-              <tr>
-                <th className="px-4 py-3">Professional</th>
-                <th className="px-4 py-3">Requested</th>
-                <th className="px-4 py-3 text-right">Amount</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-900/5">
+        <TableShell
+          minWidth={760}
+          head={
+            <>
+              <th className="px-4 py-3">Professional</th>
+              <th className="px-4 py-3">Requested</th>
+              <th className="px-4 py-3 text-right">Amount</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </>
+          }
+        >
+          <tbody className="divide-y divide-brand-900/5">
               {slice(payouts).map((p) => (
                 <tr key={p.id} className="transition-colors hover:bg-brand-50/50">
                   <td className="px-4 py-3">
@@ -90,9 +91,10 @@ export default function AdminPayouts({
                 </tr>
               ))}
             </tbody>
-          </table>
-          <Pagination page={page} pageCount={pageCount} total={payouts.length} pageSize={PAGE_SIZE} onPage={go} />
-        </div>
+          footer={
+            <Pagination page={page} pageCount={pageCount} total={payouts.length} pageSize={PAGE_SIZE} onPage={go} />
+          }
+        </TableShell>
       )}
     </div>
   );

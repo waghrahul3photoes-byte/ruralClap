@@ -3,9 +3,9 @@ import { CalendarCheck, CreditCard, RotateCcw } from "lucide-react";
 import type { AdminBooking } from "../../lib/types";
 import { formatINR, formatSlotDate } from "../../lib/utils";
 import { BOOKING_STATUSES } from "../../lib/constants";
-import { Button } from "../../components/ui";
+import { Button, FilterPills } from "../../components/ui";
 import { Pagination, StatusBadge, usePaged } from "../dashboard-shared";
-import { PAGE_SIZE, PaymentBadge, matchesPay } from "./shared";
+import { PAGE_SIZE, PaymentBadge, TableShell, matchesPay } from "./shared";
 import type { PayFilter } from "./shared";
 
 /* ---------- all bookings ---------- */
@@ -45,61 +45,52 @@ export default function AdminBookings({
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Status</span>
-        {["all", ...Object.keys(BOOKING_STATUSES)].map((s) => (
-          <button
-            key={s}
-            onClick={() => setBkFilter(s)}
-            className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-              bkFilter === s ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
-            }`}
-          >
-            {s === "all"
-              ? `All (${bookings.length})`
-              : `${BOOKING_STATUSES[s]?.label ?? s} (${bookings.filter((b) => b.status === s).length})`}
-          </button>
-        ))}
+        <FilterPills
+          value={bkFilter}
+          onChange={setBkFilter}
+          options={[
+            { id: "all", label: `All (${bookings.length})` },
+            ...Object.keys(BOOKING_STATUSES).map((s) => ({
+              id: s,
+              label: `${BOOKING_STATUSES[s]?.label ?? s} (${bookings.filter((b) => b.status === s).length})`,
+            })),
+          ]}
+        />
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
           <CreditCard className="h-3.5 w-3.5" /> Payment
         </span>
-        {(
-          [
+        <FilterPills<PayFilter>
+          value={payFilter}
+          onChange={setPayFilter}
+          options={[
             { id: "all", label: `All (${bookings.length})` },
             { id: "paid", label: `Online paid (${payCounts.paid})` },
             { id: "refunded", label: `Refunded (${payCounts.refunded})` },
             { id: "pay_after", label: `Pay after service (${payCounts.pay_after})` },
             { id: "pending", label: `Pending (${payCounts.pending})` },
-          ] as { id: PayFilter; label: string }[]
-        ).map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setPayFilter(f.id)}
-            className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-              payFilter === f.id ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+          ]}
+        />
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-brand-900/8 bg-white shadow-soft">
-        <table className="w-full min-w-[840px] text-left text-sm">
-          <thead className="bg-brand-50 text-xs font-bold uppercase tracking-wide text-brand-700">
-            <tr>
-              <th className="px-4 py-3">Service</th>
-              <th className="px-4 py-3">Customer</th>
-              <th className="px-4 py-3">Slot</th>
-              <th className="px-4 py-3">Pro</th>
-              <th className="px-4 py-3 text-right">Amount</th>
-              <th className="px-4 py-3">Payment</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-brand-900/5">
+      <TableShell
+        minWidth={840}
+        head={
+          <>
+            <th className="px-4 py-3">Service</th>
+            <th className="px-4 py-3">Customer</th>
+            <th className="px-4 py-3">Slot</th>
+            <th className="px-4 py-3">Pro</th>
+            <th className="px-4 py-3 text-right">Amount</th>
+            <th className="px-4 py-3">Payment</th>
+            <th className="px-4 py-3">Status</th>
+            <th className="px-4 py-3 text-right">Actions</th>
+          </>
+        }
+      >
+        <tbody className="divide-y divide-brand-900/5">
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
@@ -161,11 +152,12 @@ export default function AdminBookings({
               ))
             )}
           </tbody>
-        </table>
-        {filtered.length > 0 ? (
-          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-        ) : null}
-      </div>
+        footer={
+          filtered.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+          ) : null
+        }
+      </TableShell>
     </div>
   );
 }
