@@ -2,37 +2,14 @@ import { useMemo, useState } from "react";
 import { Pencil, Plus, Ticket, Trash2 } from "lucide-react";
 import type { PromoCode } from "../../lib/types";
 import { api } from "../../lib/api";
-import { Badge, Button, ConfirmDialog, Field, Input, Select } from "../../components/ui";
+import { Badge, Button, ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
-import { EditorDialog, PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
+import { PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
+import { PromoEditor, EMPTY_PROMO_FORM, type PromoForm } from "./PromoEditor";
 import { formatINR } from "../../lib/utils";
 
 /* ---------- promo codes management ---------- */
-
-type PromoForm = {
-  code: string;
-  kind: "percent" | "flat";
-  value: string;
-  minBookingValue: string;
-  maxDiscount: string;
-  validFrom: string;
-  validUntil: string;
-  usageLimit: string;
-  perUserLimit: string;
-};
-
-const EMPTY_FORM: PromoForm = {
-  code: "",
-  kind: "percent",
-  value: "",
-  minBookingValue: "0",
-  maxDiscount: "",
-  validFrom: "",
-  validUntil: "",
-  usageLimit: "",
-  perUserLimit: "1",
-};
 
 const fmtDate = (v: string | null) => (v ? String(v).slice(0, 10) : "");
 
@@ -44,7 +21,7 @@ export default function AdminPromos({ promos, onMutated }: { promos: PromoCode[]
   const [deleteTarget, setDeleteTarget] = useState<PromoCode | null>(null);
 
   const editor = useCrudEditor<PromoCode, PromoForm>({
-    emptyForm: EMPTY_FORM,
+    emptyForm: EMPTY_PROMO_FORM,
     toForm: (p) => ({
       code: p.code,
       kind: p.kind,
@@ -246,118 +223,7 @@ export default function AdminPromos({ promos, onMutated }: { promos: PromoCode[]
       </TableShell>
 
       {/* Add / edit modal */}
-      {editor.editing ? (
-        <EditorDialog
-          title={editor.editing === "new" ? "New promo code" : `Edit ${editor.editing.code}`}
-          onClose={() => editor.setEditing(null)}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => editor.setEditing(null)}>
-                Cancel
-              </Button>
-              <Button loading={editor.saving} onClick={editor.submit}>
-                {editor.editing === "new" ? (
-                  <>
-                    <Plus className="h-4 w-4" /> Create code
-                  </>
-                ) : (
-                  "Save changes"
-                )}
-              </Button>
-            </>
-          }
-        >
-          <div className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Code" hint="Uppercase letters, numbers, - or _">
-                <Input
-                  value={editor.form.code}
-                  onChange={(e) => editor.setForm({ ...editor.form, code: e.target.value.toUpperCase() })}
-                  placeholder="e.g. RC10"
-                  className="font-mono font-bold uppercase"
-                />
-              </Field>
-              <Field label="Discount type">
-                <Select
-                  value={editor.form.kind}
-                  onChange={(e) => editor.setForm({ ...editor.form, kind: e.target.value as "percent" | "flat" })}
-                >
-                  <option value="percent">Percentage (%)</option>
-                  <option value="flat">Flat amount (₹)</option>
-                </Select>
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={editor.form.kind === "flat" ? "Discount amount (₹)" : "Discount percent"}>
-                <Input
-                  type="number"
-                  min={1}
-                  value={editor.form.value}
-                  onChange={(e) => editor.setForm({ ...editor.form, value: e.target.value })}
-                  placeholder={editor.form.kind === "flat" ? "e.g. 100" : "e.g. 10"}
-                />
-              </Field>
-              <Field label="Minimum booking value (₹)">
-                <Input
-                  type="number"
-                  min={0}
-                  value={editor.form.minBookingValue}
-                  onChange={(e) => editor.setForm({ ...editor.form, minBookingValue: e.target.value })}
-                  placeholder="0 = no minimum"
-                />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Max discount (₹, optional)" hint="Cap for percentage codes">
-                <Input
-                  type="number"
-                  min={1}
-                  value={editor.form.maxDiscount}
-                  onChange={(e) => editor.setForm({ ...editor.form, maxDiscount: e.target.value })}
-                  placeholder="Leave empty for none"
-                />
-              </Field>
-              <Field label="Total usage limit (optional)">
-                <Input
-                  type="number"
-                  min={1}
-                  value={editor.form.usageLimit}
-                  onChange={(e) => editor.setForm({ ...editor.form, usageLimit: e.target.value })}
-                  placeholder="Leave empty for unlimited"
-                />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Valid from (optional)">
-                <Input
-                  type="date"
-                  value={editor.form.validFrom}
-                  onChange={(e) => editor.setForm({ ...editor.form, validFrom: e.target.value })}
-                />
-              </Field>
-              <Field label="Valid until (optional)">
-                <Input
-                  type="date"
-                  value={editor.form.validUntil}
-                  onChange={(e) => editor.setForm({ ...editor.form, validUntil: e.target.value })}
-                />
-              </Field>
-            </div>
-            <Field label="Uses per customer">
-              <Input
-                type="number"
-                min={1}
-                value={editor.form.perUserLimit}
-                onChange={(e) => editor.setForm({ ...editor.form, perUserLimit: e.target.value })}
-              />
-            </Field>
-            <p className="rounded-xl bg-brand-50 p-3 text-xs leading-relaxed text-slate-500">
-              Customers type the code on the booking confirm step and the discount is applied instantly. Each booking
-              snapshots the code, discount and original price, so historical records never change.
-            </p>
-          </div>
-        </EditorDialog>
-      ) : null}
+      {editor.editing ? <PromoEditor editor={editor} /> : null}
 
       {/* Toggle confirmation */}
       <ConfirmDialog
