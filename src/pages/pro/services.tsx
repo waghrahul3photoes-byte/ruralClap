@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Search, Wrench } from "lucide-react";
 import type { Service } from "../../lib/types";
 import { api } from "../../lib/api";
+import { useFetch } from "../../lib/useFetch";
 import { formatINR } from "../../lib/utils";
 import { Button, Input, Spinner } from "../../components/ui";
 import { useToast } from "../../components/Toast";
@@ -10,23 +11,18 @@ import { useToast } from "../../components/Toast";
 
 export default function ProServices({ serviceIds, onSaved }: { serviceIds: number[]; onSaved: () => void }) {
   const { notify } = useToast();
-  const [catalog, setCatalog] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: catalog, loading, error } = useFetch<Service[]>("/services");
   const [selected, setSelected] = useState<Set<number>>(() => new Set(serviceIds));
   const [saving, setSaving] = useState(false);
   const [q, setQ] = useState("");
 
   useEffect(() => {
-    api<Service[]>("/services")
-      .then(setCatalog)
-      .catch(() => notify("Couldn't load the service catalog.", "info"))
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (error) notify("Couldn't load the service catalog.", "info");
+  }, [error, notify]);
 
   const query = q.trim().toLowerCase();
   const grouped = useMemo(() => {
-    const list = catalog.filter(
+    const list = (catalog ?? []).filter(
       (s) => !query || `${s.name} ${s.name_marathi ?? ""} ${s.category_name}`.toLowerCase().includes(query)
     );
     const map = new Map<string, Service[]>();
