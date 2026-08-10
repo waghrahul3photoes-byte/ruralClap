@@ -3,6 +3,7 @@ import { ArrowUpRight, Clock, Users } from "lucide-react";
 import type { Service } from "../lib/types";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../lib/constants";
 import { formatINR } from "../lib/utils";
+import { photoUrl } from "../lib/photos";
 
 export default function ServiceCard({ service }: { service: Service }) {
   const Icon = CATEGORY_ICONS[service.category_icon] || DEFAULT_ICON;
@@ -33,6 +34,23 @@ export default function ServiceCard({ service }: { service: Service }) {
       </h3>
       {service.name_marathi ? (
         <p className="mt-0.5 font-marathi text-xs text-slate-500">{service.name_marathi}</p>
+      ) : null}
+
+      {service.top_provider_photos && service.top_provider_photos.length > 0 ? (
+        <div className="mt-3 flex items-center gap-2.5">
+          <div className="flex -space-x-2.5">
+            {service.top_provider_photos.slice(0, 3).map((t) => (
+              <img
+                key={`${t.provider_id}-${t.photo_id}`}
+                src={photoUrl(t.provider_id, t.photo_id)}
+                alt="Top pro work sample"
+                loading="lazy"
+                className="h-9 w-12 rounded-lg object-cover shadow-sm ring-2 ring-white transition-transform duration-300 hover:z-10 hover:scale-105"
+              />
+            ))}
+          </div>
+          <span className="text-[11px] font-medium leading-tight text-slate-500">Work from top pros</span>
+        </div>
       ) : null}
 
       <div className="mt-auto pt-4">

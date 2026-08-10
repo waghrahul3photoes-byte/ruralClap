@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, FolderTree, Layers, Pencil, Plus, Search, X } from "lucide-react";
+import { CheckCircle2, FolderTree, Layers, Pencil, Plus } from "lucide-react";
 import type { AdminCategory } from "../../lib/types";
 import { api } from "../../lib/api";
 import { Badge, Button, ConfirmDialog, Field, Input, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../../lib/constants";
-import { PAGE_SIZE } from "./shared";
+import { EditorDialog, PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
 
 /* ---------- master services (categories) management ---------- */
 
@@ -39,35 +39,14 @@ export default function AdminCategories({
 }) {
   const { notify } = useToast();
   const [q, setQ] = useState("");
-  const [editing, setEditing] = useState<AdminCategory | "new" | null>(null);
-  const [form, setForm] = useState<CategoryForm>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [activeTarget, setActiveTarget] = useState<AdminCategory | null>(null);
 
   const iconKeys = useMemo(() => Object.keys(CATEGORY_ICONS), []);
 
-  const query = q.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      categories.filter((c) => {
-        if (query && !`${c.name} ${c.name_marathi ?? ""} ${c.tagline ?? ""} ${c.slug}`.toLowerCase().includes(query))
-          return false;
-        return true;
-      }),
-    [categories, query]
-  );
-  const { page, pageCount, go, slice } = usePaged(filtered.length, PAGE_SIZE);
-  const activeCount = categories.filter((c) => c.active).length;
-  const offCount = categories.length - activeCount;
-
-  const openNew = () => {
-    setForm({ ...EMPTY_FORM });
-    setEditing("new");
-  };
-
-  const openEdit = (c: AdminCategory) => {
-    setForm({
+  const editor = useCrudEditor<AdminCategory, CategoryForm>({
+    emptyForm: EMPTY_FORM,
+    toForm: (c) => ({
       name: c.name,
       nameMarathi: c.name_marathi ?? "",
       tagline: c.tagline ?? "",
@@ -75,41 +54,32 @@ export default function AdminCategories({
       color: c.color ?? "",
       sortOrder: String(c.sort_order),
       keywords: c.keywords,
-    });
-    setEditing(c);
-  };
-
-  const submit = async () => {
-    if (!form.name.trim()) {
-      notify("Master service name is required.", "info");
-      return;
-    }
-    const body = {
-      name: form.name.trim(),
-      nameMarathi: form.nameMarathi.trim() || null,
-      tagline: form.tagline.trim() || null,
-      icon: form.icon || null,
-      color: form.color.trim() || null,
-      sortOrder: Number(form.sortOrder) || 0,
-      keywords: form.keywords.trim(),
-    };
-    setSaving(true);
-    try {
+    }),
+    save: async (f, editing) => {
+      if (!f.name.trim()) {
+        notify("Master service name is required.", "info");
+        return false;
+      }
+      const body = {
+        name: f.name.trim(),
+        nameMarathi: f.nameMarathi.trim() || null,
+        tagline: f.tagline.trim() || null,
+        icon: f.icon || null,
+        color: f.color.trim() || null,
+        sortOrder: Number(f.sortOrder) || 0,
+        keywords: f.keywords.trim(),
+      };
       if (editing === "new") {
         await api(`/admin/categories`, { method: "POST", body });
         notify("Master service added — it's live on the home page.", "success");
-      } else if (editing) {
+      } else {
         await api(`/admin/categories/${editing.id}`, { method: "PUT", body });
         notify("Master service updated.", "success");
       }
-      setEditing(null);
-      onMutated();
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
+    },
+    onSaved: onMutated,
+    notify,
+  });
 
   const toggleActive = async (c: AdminCategory) => {
     const next = !c.active;
@@ -125,6 +95,20 @@ export default function AdminCategories({
     }
   };
 
+  const query = q.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      categories.filter((c) => {
+        if (query && !`${c.name} ${c.name_marathi ?? ""} ${c.tagline ?? ""} ${c.slug}`.toLowerCase().includes(query))
+          return false;
+        return true;
+      }),
+    [categories, query]
+  );
+  const { page, pageCount, go, slice } = usePaged(filtered.length, PAGE_SIZE);
+  const activeCount = categories.filter((c) => c.active).length;
+  const offCount = categories.length - activeCount;
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -136,36 +120,29 @@ export default function AdminCategories({
             {activeCount} live · {offCount} deactivated — these power the home page categories and every booking.
           </p>
         </div>
-        <Button onClick={openNew}>
+        <Button onClick={editor.openNew}>
           <Plus className="h-4 w-4" /> Add master service
         </Button>
       </div>
 
       <div className="mb-3 mt-4 flex justify-end">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search master services…"
-            className="w-full pl-9 sm:w-64"
-          />
-        </div>
+        <SearchInput value={q} onChange={setQ} placeholder="Search master services…" />
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-brand-900/8 bg-white shadow-soft">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-brand-50 text-xs font-bold uppercase tracking-wide text-brand-700">
-            <tr>
-              <th className="px-4 py-3">Master service</th>
-              <th className="px-4 py-3">Tagline</th>
-              <th className="px-4 py-3 text-center">Services</th>
-              <th className="px-4 py-3 text-center">Sort</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-brand-900/5">
+      <TableShell
+        minWidth={820}
+        head={
+          <>
+            <th className="px-4 py-3">Master service</th>
+            <th className="px-4 py-3">Tagline</th>
+            <th className="px-4 py-3 text-center">Services</th>
+            <th className="px-4 py-3 text-center">Sort</th>
+            <th className="px-4 py-3">Status</th>
+            <th className="px-4 py-3 text-right">Actions</th>
+          </>
+        }
+      >
+        <tbody className="divide-y divide-brand-900/5">
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
@@ -220,7 +197,7 @@ export default function AdminCategories({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1.5">
-                        <Button size="sm" variant="outline" onClick={() => openEdit(c)}>
+                        <Button size="sm" variant="outline" onClick={() => editor.openEdit(c)}>
                           <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
                         <Button size="sm" variant="ghost" loading={busyId === c.id} onClick={() => setActiveTarget(c)}>
@@ -233,115 +210,25 @@ export default function AdminCategories({
               })
             )}
           </tbody>
-        </table>
-        {filtered.length > 0 ? (
-          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-        ) : null}
-      </div>
+        footer={
+          filtered.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+          ) : null
+        }
+      </TableShell>
 
       {/* Add / edit modal */}
-      {editing ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
-          onClick={() => setEditing(null)}
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-brand-950">
-                {editing === "new" ? "Add a master service" : `Edit ${editing.name}`}
-              </h3>
-              <button
-                onClick={() => setEditing(null)}
-                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Name">
-                  <Input
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="e.g. Solar Panel Service"
-                  />
-                </Field>
-                <Field label="Name in Marathi (optional)">
-                  <Input
-                    value={form.nameMarathi}
-                    onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })}
-                    placeholder="e.g. सोलर पॅनेल सेवा"
-                  />
-                </Field>
-              </div>
-              <Field label="Tagline">
-                <Input
-                  value={form.tagline}
-                  onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-                  placeholder="Shown under the name on the home page"
-                />
-              </Field>
-              <Field label="Icon">
-                <div className="flex flex-wrap gap-2">
-                  {iconKeys.map((key) => {
-                    const Icon = CATEGORY_ICONS[key];
-                    const active = form.icon === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setForm({ ...form, icon: active ? "" : key })}
-                        aria-pressed={active}
-                        title={key}
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-all ${
-                          active
-                            ? "border-brand-600 bg-brand-50 text-brand-700"
-                            : "border-brand-900/10 text-slate-500 hover:border-brand-400 hover:text-brand-700"
-                        }`}
-                      >
-                        <Icon className="h-5 w-5" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Colour (hex)">
-                  <Input
-                    value={form.color}
-                    onChange={(e) => setForm({ ...form, color: e.target.value })}
-                    placeholder="#0e7490"
-                  />
-                </Field>
-                <Field label="Sort order">
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.sortOrder}
-                    onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-                  />
-                </Field>
-              </div>
-              <Field label="Search keywords" hint="Extra words customers might type, e.g. “switchboard wiring geyser”">
-                <Textarea
-                  value={form.keywords}
-                  onChange={(e) => setForm({ ...form, keywords: e.target.value })}
-                  placeholder="Comma or space separated"
-                />
-              </Field>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEditing(null)}>
+      {editor.editing ? (
+        <EditorDialog
+          title={editor.editing === "new" ? "Add a master service" : `Edit ${editor.editing.name}`}
+          onClose={() => editor.setEditing(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => editor.setEditing(null)}>
                 Cancel
               </Button>
-              <Button loading={saving} onClick={submit}>
-                {editing === "new" ? (
+              <Button loading={editor.saving} onClick={editor.submit}>
+                {editor.editing === "new" ? (
                   <>
                     <Plus className="h-4 w-4" /> Add master service
                   </>
@@ -349,9 +236,83 @@ export default function AdminCategories({
                   "Save changes"
                 )}
               </Button>
+            </>
+          }
+        >
+          <div className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Name">
+                <Input
+                  value={editor.form.name}
+                  onChange={(e) => editor.setForm({ ...editor.form, name: e.target.value })}
+                  placeholder="e.g. Solar Panel Service"
+                />
+              </Field>
+              <Field label="Name in Marathi (optional)">
+                <Input
+                  value={editor.form.nameMarathi}
+                  onChange={(e) => editor.setForm({ ...editor.form, nameMarathi: e.target.value })}
+                  placeholder="e.g. सोलर पॅनेल सेवा"
+                />
+              </Field>
             </div>
+            <Field label="Tagline">
+              <Input
+                value={editor.form.tagline}
+                onChange={(e) => editor.setForm({ ...editor.form, tagline: e.target.value })}
+                placeholder="Shown under the name on the home page"
+              />
+            </Field>
+            <Field label="Icon">
+              <div className="flex flex-wrap gap-2">
+                {iconKeys.map((key) => {
+                  const Icon = CATEGORY_ICONS[key];
+                  const active = editor.form.icon === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => editor.setForm({ ...editor.form, icon: active ? "" : key })}
+                      aria-pressed={active}
+                      title={key}
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-all ${
+                        active
+                          ? "border-brand-600 bg-brand-50 text-brand-700"
+                          : "border-brand-900/10 text-slate-500 hover:border-brand-400 hover:text-brand-700"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Colour (hex)">
+                <Input
+                  value={editor.form.color}
+                  onChange={(e) => editor.setForm({ ...editor.form, color: e.target.value })}
+                  placeholder="#0e7490"
+                />
+              </Field>
+              <Field label="Sort order">
+                <Input
+                  type="number"
+                  min={0}
+                  value={editor.form.sortOrder}
+                  onChange={(e) => editor.setForm({ ...editor.form, sortOrder: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Search keywords" hint="Extra words customers might type, e.g. “switchboard wiring geyser”">
+              <Textarea
+                value={editor.form.keywords}
+                onChange={(e) => editor.setForm({ ...editor.form, keywords: e.target.value })}
+                placeholder="Comma or space separated"
+              />
+            </Field>
           </div>
-        </div>
+        </EditorDialog>
       ) : null}
 
       {/* Toggle confirmation */}

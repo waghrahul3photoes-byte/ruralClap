@@ -112,9 +112,12 @@ src/               React frontend
   pages/           Landing, Services, ServiceDetail, Booking, Bookings, Auth, BecomePro, Dashboard (customer view + role dispatcher)
   pages/pro/       professional panel — ProDashboard shell + overview / jobs / services / coverage / earnings / reviews / profile sections
   pages/admin/     admin console — AdminDashboard shell + master services / overview / services / locations / commission / payouts / providers / bookings sections
-  pages/           dashboard-shared.tsx (StatCard, PageHeader, StatusBadge, Pagination, usePaged…)
-  components/      Navbar, Footer, ServiceCard, ProviderCard, Toast, ui primitives
+                   admin/shared.tsx (TableShell, EditorDialog, SearchInput, useCrudEditor, matchesPay…)
+  pages/           dashboard-shared.tsx (StatCard, PageHeader, StatusBadge, Pagination, usePaged, TrendBars…)
+  components/      Navbar, Footer, ServiceCard, ProviderCard, Toast, ui primitives (Button, Badge, Modal, FilterPills…)
+  components/      AreaPicker, PromoInput, NotificationRow — shared widgets reused across pages
   lib/             api client, types, constants, utils (fmtRating, formatINR…)
+  lib/             coverage.ts (useCoverageCheck + coverageSummary), usePromo, useMeta (useLocalities), download (downloadCsv)
   context/         AuthContext (JWT session)
 ```
 

@@ -31,3 +31,11 @@ export const payoutLimiter = rateLimit(
 export const refundLimiter = rateLimit(
   opts(60 * 60 * 1000, 10, "Too many refund attempts — please try again later.")
 );
+// Photo uploads are pre-optimized client-side, so the cap just stops scripts.
+export const photoLimiter = rateLimit(
+  opts(15 * 60 * 1000, 30, "Too many photo uploads — please try again in a few minutes.")
+);
+// Promo-code checks (validate + apply) are cheap reads; the cap stops code brute-forcing.
+export const promoLimiter = rateLimit(
+  opts(15 * 60 * 1000, 60, "Too many promo code checks — please try again in a few minutes.")
+);

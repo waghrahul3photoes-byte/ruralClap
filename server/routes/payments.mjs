@@ -4,6 +4,7 @@ import { authRequired } from "../auth.mjs";
 import { paymentsEnabled, razorpay, verifyPaymentSignature } from "../payments.mjs";
 import { createRouter } from "./wrap.mjs";
 import { orderLimiter } from "../lib/ratelimit.mjs";
+import { notifyCustomer } from "../lib/notify.mjs";
 
 const api = createRouter();
 
@@ -63,6 +64,8 @@ api.post("/payments/verify", authRequired, async (req, res) => {
     `UPDATE bookings SET payment_status = 'paid', payment_method = 'card', razorpay_payment_id = $1 WHERE id = $2`,
     [razorpay_payment_id, b.id]
   );
+  // Payment receipt alert — fire-and-forget (audited in the notifications table).
+  notifyCustomer("payment-receipt", b.id, { paid_online: true }).catch(() => {});
   res.json({ ok: true, bookingId: b.id });
 });
 

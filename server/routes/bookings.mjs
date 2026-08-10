@@ -4,13 +4,15 @@ import { authRequired } from "../auth.mjs";
 import { createRouter } from "./wrap.mjs";
 import { coverageContainsPoint } from "../lib/geo.mjs";
 import { bookingLimiter } from "../lib/ratelimit.mjs";
+import { applyPromo, recordPromoUsage } from "./promos.mjs";
+import { notifyCustomer, notifyProNewJob } from "../lib/notify.mjs";
 
 const api = createRouter();
 
 /* ---------- bookings ---------- */
 
 api.post("/bookings", authRequired, bookingLimiter, async (req, res) => {
-  const { serviceId, providerId, slotDate, slotTime, locality, address, landmark, notes, paymentMethod } = req.body || {};
+  const { serviceId, providerId, slotDate, slotTime, locality, address, landmark, notes, paymentMethod, promoCode } = req.body || {};
   if (!serviceId || !slotDate || !slotTime || !address) {
     return res.status(400).json({ error: "Service, date, time and address are required." });
   }
@@ -105,20 +107,40 @@ api.post("/bookings", authRequired, bookingLimiter, async (req, res) => {
 
   const code = `RC-${Date.now().toString(36).toUpperCase().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
   const method = paymentMethod === "online" ? "card" : paymentMethod === "upi" ? "upi" : "cod";
+  // Promo discount: validated against the original price before insert. The
+  // discounted amount becomes total_price — the figure payments, pro earnings
+  // and refunds all read — while the code + discount are snapshotted for
+  // history. Usage is recorded only after the insert succeeds, so a raced
+  // booking never burns a redemption.
+  const originalPrice = Number(svc.rows[0].price);
+  let promo = null;
+  let totalPrice = originalPrice;
+  if (promoCode) {
+    const applied = await applyPromo(promoCode, req.user.id, originalPrice);
+    if (!applied.ok) return res.status(400).json({ error: applied.message });
+    promo = applied;
+    totalPrice = Math.max(0, originalPrice - applied.discount);
+  }
   // Freeze the platform commission at booking time for accurate admin earnings.
-  const fee = Math.round((svc.rows[0].price * Number(svc.rows[0].commission_percent ?? 15)) / 100);
+  // A per-pro override (providers.commission_percent) wins over the service default.
+  let commissionPct = Number(svc.rows[0].commission_percent ?? 15);
+  const pctRow = await query(`SELECT commission_percent FROM providers WHERE id = $1`, [assignedProviderId]);
+  if (pctRow.rows[0]?.commission_percent != null) commissionPct = Number(pctRow.rows[0].commission_percent);
+  const fee = Math.round((totalPrice * commissionPct) / 100);
 
   const insert = () =>
     query(
-      `INSERT INTO bookings (booking_code, user_id, service_id, provider_id, slot_date, slot_time, locality, address, landmark, notes, status, total_price, platform_fee, payment_status, payment_method, lat, lng)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed',$11,$12,'pending',$13,$14,$15)
+      `INSERT INTO bookings (booking_code, user_id, service_id, provider_id, slot_date, slot_time, locality, address, landmark, notes, status, total_price, platform_fee, payment_status, payment_method, lat, lng, promo_id, promo_code, discount_amount, original_price)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed',$11,$12,'pending',$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (provider_id, slot_date, slot_time)
          WHERE status IN ('confirmed','in_progress')
        DO NOTHING
        RETURNING *`,
       [code, req.user.id, serviceId, assignedProviderId, slotDate, slotTime, locality || null,
-       address, landmark || null, notes || null, svc.rows[0].price, fee, method,
-       point?.lat ?? null, point?.lng ?? null]
+       address, landmark || null, notes || null, totalPrice, fee, method,
+       point?.lat ?? null, point?.lng ?? null,
+       promo?.promo.id ?? null, promo?.promo.code ?? null, promo?.discount ?? 0,
+       promo ? originalPrice : null]
     );
 
   let row = await insert();
@@ -142,6 +164,14 @@ api.post("/bookings", authRequired, bookingLimiter, async (req, res) => {
         : `All our professionals are booked for ${slotTime} on this date. Please pick another time slot.`,
     });
   }
+  if (promo) {
+    await recordPromoUsage(promo.promo.id, row.rows[0].id, req.user.id, promo.discount);
+  }
+  // Lifecycle alerts — fire-and-forget; a slow messaging provider must never
+  // delay the booking confirmation (notify* never throws, all failures are
+  // audited in the notifications table).
+  notifyCustomer("booking-confirmed", row.rows[0].id, { payment: method }).catch(() => {});
+  notifyProNewJob(row.rows[0].id).catch(() => {});
   res.status(201).json({ booking: row.rows[0] });
 });
 
@@ -158,6 +188,8 @@ api.get("/bookings", authRequired, async (req, res) => {
     LEFT JOIN providers p ON p.id = b.provider_id
     WHERE b.user_id = $1
     ORDER BY b.created_at DESC
+    -- Payload safety valve: the client pages this list, so cap what we ship.
+    LIMIT 100
   `, [req.user.id]);
   res.json(rows);
 });

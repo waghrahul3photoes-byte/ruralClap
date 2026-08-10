@@ -8,9 +8,11 @@ import {
   MapPin,
   Percent,
   ShieldCheck,
+  Ticket,
   Users,
 } from "lucide-react";
 import { api } from "../../lib/api";
+import { downloadCsv } from "../../lib/download";
 import { useAuth } from "../../context/AuthContext";
 import type {
   AdminBooking,
@@ -21,6 +23,7 @@ import type {
   AdminProvider,
   AdminService,
   AdminStats,
+  PromoCode,
 } from "../../lib/types";
 import { formatINR } from "../../lib/utils";
 import { ConfirmDialog, EmptyState, Spinner } from "../../components/ui";
@@ -34,6 +37,7 @@ import AdminLocations from "./localities";
 import AdminPayouts from "./payouts";
 import AdminProviders from "./providers";
 import AdminBookings from "./bookings";
+import AdminPromos from "./promos";
 
 /* ---------- admin dashboard shell ---------- */
 
@@ -43,6 +47,7 @@ const ADMIN_TABS = [
   { id: "services", label: "Services", icon: Layers },
   { id: "locations", label: "Locations", icon: MapPin },
   { id: "commission", label: "Commission", icon: Percent },
+  { id: "promos", label: "Promo codes", icon: Ticket },
   { id: "payouts", label: "Payouts", icon: Banknote },
   { id: "professionals", label: "Professionals", icon: Users },
   { id: "bookings", label: "Bookings", icon: CalendarCheck },
@@ -64,9 +69,13 @@ export default function AdminDashboard() {
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [localities, setLocalities] = useState<AdminLocality[]>([]);
   const [payouts, setPayouts] = useState<AdminPayout[]>([]);
+  const [promos, setPromos] = useState<PromoCode[]>([]);
   const [commDraft, setCommDraft] = useState<Record<number, string>>({});
   const [catFilter, setCatFilter] = useState("all");
   const [savedId, setSavedId] = useState<number | null>(null);
+  const [proCommDraft, setProCommDraft] = useState<Record<number, string>>({});
+  const [proBusyId, setProBusyId] = useState<number | null>(null);
+  const [savedProId, setSavedProId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -75,7 +84,7 @@ export default function AdminDashboard() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, p, b, e, sv, po, c, lo] = await Promise.all([
+      const [s, p, b, e, sv, po, c, lo, pr] = await Promise.all([
         api<AdminStats>("/admin/stats"),
         api<AdminProvider[]>("/admin/providers"),
         api<AdminBooking[]>("/admin/bookings"),
@@ -84,6 +93,7 @@ export default function AdminDashboard() {
         api<AdminPayout[]>("/admin/payouts"),
         api<AdminCategory[]>("/admin/categories"),
         api<AdminLocality[]>("/admin/localities"),
+        api<PromoCode[]>("/admin/promos"),
       ]);
       setStats(s);
       setProviders(p);
@@ -93,6 +103,7 @@ export default function AdminDashboard() {
       setPayouts(po);
       setCategories(c);
       setLocalities(lo);
+      setPromos(pr);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -190,6 +201,56 @@ export default function AdminDashboard() {
     }
   };
 
+  const exportEarningsCsv = async (filters?: { from?: string; to?: string; providerId?: string }) => {
+    const qs = new URLSearchParams();
+    if (filters?.from) qs.set("from", filters.from);
+    if (filters?.to) qs.set("to", filters.to);
+    if (filters?.providerId) qs.set("providerId", filters.providerId);
+    const q = qs.toString();
+    try {
+      await downloadCsv(`/admin/earnings/export.csv${q ? `?${q}` : ""}`, "ruralclap-all-pros-earnings.csv");
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  };
+
+  const saveProCommission = async (p: AdminProvider) => {
+    const raw = proCommDraft[p.id];
+    let val: number | null = null;
+    if (raw !== undefined && raw !== "") {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0 || n > 50) {
+        notify("Enter a commission between 0 and 50%, or clear it to inherit the service default.", "info");
+        return;
+      }
+      val = n;
+    }
+    const isEmpty = val === null;
+    setProBusyId(p.id);
+    try {
+      await api(`/admin/providers/${p.id}/commission`, {
+        method: "POST",
+        body: { commissionPercent: val },
+      });
+      await load();
+      setProCommDraft((d) => {
+        const n = { ...d };
+        delete n[p.id];
+        return n;
+      });
+      setSavedProId(p.id);
+      window.setTimeout(() => setSavedProId(null), 1600);
+      notify(
+        isEmpty ? `${p.name} now inherits the service commission.` : `${p.name}'s commission set to ${val}%.`,
+        "success"
+      );
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setProBusyId(null);
+    }
+  };
+
   const saveCommission = async (s: AdminService) => {
     const raw = commDraft[s.id];
     const val = raw === undefined ? Number(s.commission_percent) : Number(raw);
@@ -249,6 +310,7 @@ export default function AdminDashboard() {
               if (t.id === "services") badge = services.filter((x) => !x.active).length;
               if (t.id === "locations") badge = localities.filter((x) => !x.active).length;
               if (t.id === "commission") badge = services.length;
+              if (t.id === "promos") badge = promos.filter((x) => !x.active).length;
               if (t.id === "payouts") badge = pendingPayouts;
               if (t.id === "professionals") badge = pendingApps;
               if (t.id === "bookings") badge = bookings.length;
@@ -291,7 +353,9 @@ export default function AdminDashboard() {
 
         {/* Active section */}
         <main className="min-w-0 space-y-6">
-          {tab === "overview" ? <AdminOverview stats={stats} earnings={earnings} /> : null}
+          {tab === "overview" ? (
+            <AdminOverview stats={stats} earnings={earnings} providers={providers} onExport={exportEarningsCsv} />
+          ) : null}
           {tab === "master" ? <AdminCategories categories={categories} onMutated={load} /> : null}
           {tab === "services" ? <AdminServices services={services} onMutated={load} /> : null}
           {tab === "locations" ? <AdminLocations localities={localities} onMutated={load} /> : null}
@@ -305,8 +369,17 @@ export default function AdminDashboard() {
               busyId={busyId}
               savedId={savedId}
               onSave={saveCommission}
+              providers={providers}
+              proQ={proQ}
+              onProQ={setProQ}
+              proCommDraft={proCommDraft}
+              onProCommDraft={setProCommDraft}
+              proBusyId={proBusyId}
+              savedProId={savedProId}
+              onSavePro={saveProCommission}
             />
           ) : null}
+          {tab === "promos" ? <AdminPromos promos={promos} onMutated={load} /> : null}
           {tab === "payouts" ? <AdminPayouts payouts={payouts} busyId={busyId} onStatus={setPayoutStatus} /> : null}
           {tab === "professionals" ? (
             <AdminProviders

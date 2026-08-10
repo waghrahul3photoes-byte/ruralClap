@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { BadgeCheck, CheckCircle2, PauseCircle, PlayCircle, Search, Users } from "lucide-react";
+import { BadgeCheck, Camera, CheckCircle2, PauseCircle, PlayCircle, Search, Users } from "lucide-react";
 import type { AdminProvider } from "../../lib/types";
 import { fmtRating, formatINR, initials } from "../../lib/utils";
-import { Badge, Button, ConfirmDialog, Input } from "../../components/ui";
+import { photoUrl } from "../../lib/photos";
+import { Badge, Button, ConfirmDialog, FilterPills, Input } from "../../components/ui";
 import { Pagination, usePaged } from "../dashboard-shared";
-import { PAGE_SIZE } from "./shared";
+import { PAGE_SIZE, TableShell } from "./shared";
 
 /* ---------- professionals directory ---------- */
 
@@ -65,23 +66,16 @@ export default function AdminProviders({
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
-          {(["all", "pending", "active", "suspended"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => onProFilter(f)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                proFilter === f ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
-              }`}
-            >
-              {f === "all"
-                ? `All (${providers.length})`
-                : f === "pending"
-                  ? `Pending (${pending})`
-                  : f === "active"
-                    ? `Active (${active})`
-                    : `On hold (${held})`}
-            </button>
-          ))}
+          <FilterPills
+            value={proFilter}
+            onChange={onProFilter}
+            options={[
+              { id: "all", label: `All (${providers.length})` },
+              { id: "pending", label: `Pending (${pending})` },
+              { id: "active", label: `Active (${active})` },
+              { id: "suspended", label: `On hold (${held})` },
+            ]}
+          />
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -94,23 +88,25 @@ export default function AdminProviders({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-brand-900/8 bg-white shadow-soft">
-        <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="bg-brand-50 text-xs font-bold uppercase tracking-wide text-brand-700">
-            <tr>
-              <th className="px-4 py-3">Professional</th>
-              <th className="px-4 py-3">Services</th>
-              <th className="px-4 py-3">Rating</th>
-              <th className="px-4 py-3 text-right">Jobs</th>
-              <th className="px-4 py-3 text-right">Earned</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-brand-900/5">
+      <TableShell
+        minWidth={900}
+        head={
+          <>
+            <th className="px-4 py-3">Professional</th>
+            <th className="px-4 py-3">Services</th>
+            <th className="px-4 py-3">Rating</th>
+            <th className="px-4 py-3 text-right">Jobs</th>
+            <th className="px-4 py-3 text-right">Earned</th>
+            <th className="px-4 py-3 text-center">Work photos</th>
+            <th className="px-4 py-3">Status</th>
+            <th className="px-4 py-3 text-right">Actions</th>
+          </>
+        }
+      >
+        <tbody className="divide-y divide-brand-900/5">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
                   No professionals match this filter.
                 </td>
               </tr>
@@ -166,6 +162,31 @@ export default function AdminProviders({
                     <td className="px-4 py-3 text-right text-slate-600">{p.total_jobs ?? 0}</td>
                     <td className="px-4 py-3 text-right font-bold text-brand-800">{formatINR(p.earned ?? 0)}</td>
                     <td className="px-4 py-3">
+                      <div className="flex justify-center">
+                        <div className="relative">
+                          {p.latest_photo_id ? (
+                            <img
+                              src={photoUrl(p.id, p.latest_photo_id)}
+                              alt={`${p.name} work photo`}
+                              loading="lazy"
+                              className="h-10 w-10 rounded-lg object-cover ring-1 ring-brand-900/10"
+                            />
+                          ) : (
+                            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-900/5 text-slate-300">
+                              <Camera className="h-4 w-4" />
+                            </span>
+                          )}
+                          <span
+                            className={`absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white ${
+                              (p.photo_count ?? 0) > 0 ? "bg-brand-800" : "bg-slate-300"
+                            }`}
+                          >
+                            {p.photo_count ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
                       {isHeld ? (
                         <Badge className="bg-rose-100 text-rose-700">
                           <PauseCircle className="h-3 w-3" /> On hold
@@ -215,11 +236,12 @@ export default function AdminProviders({
               })
             )}
           </tbody>
-        </table>
-        {filtered.length > 0 ? (
-          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-        ) : null}
-      </div>
+        footer={
+          filtered.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+          ) : null
+        }
+      </TableShell>
       <p className="mt-2 text-[11px] text-slate-400">
         Holding a professional pauses new job assignments and their job/payout actions — existing bookings stay
         untouched and can be managed in the Bookings tab.

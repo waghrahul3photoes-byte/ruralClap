@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, Layers, Pencil, Plus, Search, Sparkles, X } from "lucide-react";
+import { CheckCircle2, Clock, Layers, Pencil, Plus, Sparkles } from "lucide-react";
 import type { AdminCategory, AdminService } from "../../lib/types";
 import { api } from "../../lib/api";
 import { formatINR } from "../../lib/utils";
-import { Badge, Button, ConfirmDialog, Field, Input, Select, Textarea } from "../../components/ui";
+import { Badge, Button, ConfirmDialog, Field, FilterPills, Input, Select, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
-import { PAGE_SIZE } from "./shared";
+import { EditorDialog, PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
 
 /* ---------- service catalog management ---------- */
 
@@ -39,44 +39,12 @@ export default function AdminServices({ services, onMutated }: { services: Admin
   const [q, setQ] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [cats, setCats] = useState<AdminCategory[]>([]);
-  const [editing, setEditing] = useState<AdminService | "new" | null>(null);
-  const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [activeTarget, setActiveTarget] = useState<AdminService | null>(null);
 
-  useEffect(() => {
-    api<AdminCategory[]>("/categories")
-      .then((rows) => {
-        setCats(rows);
-        setForm((f) => (f.categoryId ? f : { ...f, categoryId: String(rows[0]?.id ?? "") }));
-      })
-      .catch(() => notify("Couldn't load the category list.", "info"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const query = q.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      services.filter((s) => {
-        if (catFilter !== "all" && s.category_slug !== catFilter) return false;
-        if (query && !`${s.name} ${s.name_marathi ?? ""} ${s.slug} ${s.category_name}`.toLowerCase().includes(query))
-          return false;
-        return true;
-      }),
-    [services, catFilter, query]
-  );
-  const { page, pageCount, go, slice } = usePaged(filtered.length, PAGE_SIZE);
-  const activeCount = services.filter((s) => s.active).length;
-  const offCount = services.length - activeCount;
-
-  const openNew = () => {
-    setForm({ ...EMPTY_FORM, categoryId: String(cats[0]?.id ?? "") });
-    setEditing("new");
-  };
-
-  const openEdit = (s: AdminService) => {
-    setForm({
+  const editor = useCrudEditor<AdminService, ServiceForm>({
+    emptyForm: EMPTY_FORM,
+    toForm: (s) => ({
       name: s.name,
       nameMarathi: s.name_marathi ?? "",
       categoryId: String(s.category_id),
@@ -86,7 +54,63 @@ export default function AdminServices({ services, onMutated }: { services: Admin
       popular: s.popular,
       commissionPercent: String(s.commission_percent),
       description: s.description ?? "",
-    });
+    }),
+    save: async (f, editing) => {
+      const price = Number(f.price);
+      const dur = Number(f.durationMinutes);
+      if (
+        !f.name.trim() ||
+        !f.categoryId ||
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        !Number.isInteger(dur) ||
+        dur < 15 ||
+        dur > 600
+      ) {
+        notify("Name, category, price (₹1+) and duration (15–600 min) are required.", "info");
+        return false;
+      }
+      const pct = Number(f.commissionPercent);
+      const body = {
+        name: f.name.trim(),
+        nameMarathi: f.nameMarathi.trim() || null,
+        categoryId: Number(f.categoryId),
+        price,
+        unit: f.unit.trim() || "per visit",
+        durationMinutes: dur,
+        popular: f.popular,
+        description: f.description.trim() || null,
+        ...(editing === "new" ? { commissionPercent: Number.isFinite(pct) ? pct : 15 } : {}),
+      };
+      if (editing === "new") {
+        await api(`/admin/services`, { method: "POST", body });
+        notify("Service added to the catalog.", "success");
+      } else {
+        await api(`/admin/services/${editing.id}`, { method: "PUT", body });
+        notify("Service updated.", "success");
+      }
+    },
+    onSaved: onMutated,
+    notify,
+  });
+
+  useEffect(() => {
+    api<AdminCategory[]>("/categories")
+      .then((rows) => {
+        setCats(rows);
+        editor.setForm((f) => (f.categoryId ? f : { ...f, categoryId: String(rows[0]?.id ?? "") }));
+      })
+      .catch(() => notify("Couldn't load the category list.", "info"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openNew = () => {
+    editor.openNew();
+    editor.setForm((f) => ({ ...f, categoryId: String(cats[0]?.id ?? "") }));
+  };
+
+  const openEdit = (s: AdminService) => {
+    editor.openEdit(s);
     // The public category list only shows live masters — keep a deactivated one
     // visible in the dropdown so editing this service doesn't blank the select.
     setCats((prev) =>
@@ -110,52 +134,6 @@ export default function AdminServices({ services, onMutated }: { services: Admin
             },
           ]
     );
-    setEditing(s);
-  };
-
-  const submit = async () => {
-    const price = Number(form.price);
-    const dur = Number(form.durationMinutes);
-    if (
-      !form.name.trim() ||
-      !form.categoryId ||
-      !Number.isFinite(price) ||
-      price <= 0 ||
-      !Number.isInteger(dur) ||
-      dur < 15 ||
-      dur > 600
-    ) {
-      notify("Name, category, price (₹1+) and duration (15–600 min) are required.", "info");
-      return;
-    }
-    const pct = Number(form.commissionPercent);
-    const body = {
-      name: form.name.trim(),
-      nameMarathi: form.nameMarathi.trim() || null,
-      categoryId: Number(form.categoryId),
-      price,
-      unit: form.unit.trim() || "per visit",
-      durationMinutes: dur,
-      popular: form.popular,
-      description: form.description.trim() || null,
-      ...(editing === "new" ? { commissionPercent: Number.isFinite(pct) ? pct : 15 } : {}),
-    };
-    setSaving(true);
-    try {
-      if (editing === "new") {
-        await api(`/admin/services`, { method: "POST", body });
-        notify("Service added to the catalog.", "success");
-      } else if (editing) {
-        await api(`/admin/services/${editing.id}`, { method: "PUT", body });
-        notify("Service updated.", "success");
-      }
-      setEditing(null);
-      onMutated();
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
   };
 
   const toggleActive = async (s: AdminService) => {
@@ -171,6 +149,21 @@ export default function AdminServices({ services, onMutated }: { services: Admin
       setBusyId(null);
     }
   };
+
+  const query = q.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      services.filter((s) => {
+        if (catFilter !== "all" && s.category_slug !== catFilter) return false;
+        if (query && !`${s.name} ${s.name_marathi ?? ""} ${s.slug} ${s.category_name}`.toLowerCase().includes(query))
+          return false;
+        return true;
+      }),
+    [services, catFilter, query]
+  );
+  const { page, pageCount, go, slice } = usePaged(filtered.length, PAGE_SIZE);
+  const activeCount = services.filter((s) => s.active).length;
+  const offCount = services.length - activeCount;
 
   return (
     <div>
@@ -190,44 +183,35 @@ export default function AdminServices({ services, onMutated }: { services: Admin
 
       <div className="mb-3 mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
-          {["all", ...Array.from(new Set(services.map((s) => s.category_slug)))].map((c) => (
-            <button
-              key={c}
-              onClick={() => setCatFilter(c)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                catFilter === c ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
-              }`}
-            >
-              {c === "all"
-                ? `All (${services.length})`
-                : (services.find((s) => s.category_slug === c)?.category_name ?? c)}
-            </button>
-          ))}
-        </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search services…"
-            className="w-full pl-9 sm:w-64"
+          <FilterPills
+            value={catFilter}
+            onChange={setCatFilter}
+            options={[
+              { id: "all", label: `All (${services.length})` },
+              ...Array.from(new Set(services.map((s) => s.category_slug))).map((c) => ({
+                id: c,
+                label: services.find((s) => s.category_slug === c)?.category_name ?? c,
+              })),
+            ]}
           />
         </div>
+        <SearchInput value={q} onChange={setQ} placeholder="Search services…" />
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-brand-900/8 bg-white shadow-soft">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-brand-50 text-xs font-bold uppercase tracking-wide text-brand-700">
-            <tr>
-              <th className="px-4 py-3">Service</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3 text-right">Price</th>
-              <th className="px-4 py-3 text-right">Duration</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-brand-900/5">
+      <TableShell
+        minWidth={820}
+        head={
+          <>
+            <th className="px-4 py-3">Service</th>
+            <th className="px-4 py-3">Category</th>
+            <th className="px-4 py-3 text-right">Price</th>
+            <th className="px-4 py-3 text-right">Duration</th>
+            <th className="px-4 py-3">Status</th>
+            <th className="px-4 py-3 text-right">Actions</th>
+          </>
+        }
+      >
+        <tbody className="divide-y divide-brand-900/5">
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
@@ -286,135 +270,25 @@ export default function AdminServices({ services, onMutated }: { services: Admin
               ))
             )}
           </tbody>
-        </table>
-        {filtered.length > 0 ? (
-          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-        ) : null}
-      </div>
+        footer={
+          filtered.length > 0 ? (
+            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+          ) : null
+        }
+      </TableShell>
 
       {/* Add / edit modal */}
-      {editing ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
-          onClick={() => setEditing(null)}
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-lg animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-brand-950">
-                {editing === "new" ? "Add a service" : `Edit ${editing.name}`}
-              </h3>
-              <button
-                onClick={() => setEditing(null)}
-                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-950"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Service name">
-                  <Input
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="e.g. Geyser repair"
-                  />
-                </Field>
-                <Field label="Name in Marathi (optional)">
-                  <Input
-                    value={form.nameMarathi}
-                    onChange={(e) => setForm({ ...form, nameMarathi: e.target.value })}
-                    placeholder="e.g. गीझर दुरुस्ती"
-                  />
-                </Field>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Category">
-                  <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
-                    <option value="">Select category…</option>
-                    {cats.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Price (₹)">
-                  <Input
-                    type="number"
-                    min={1}
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value })}
-                    placeholder="499"
-                  />
-                </Field>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Duration (minutes)">
-                  <Input
-                    type="number"
-                    min={15}
-                    max={600}
-                    value={form.durationMinutes}
-                    onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
-                  />
-                </Field>
-                <Field label="Unit">
-                  <Input
-                    value={form.unit}
-                    onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                    placeholder="per visit"
-                  />
-                </Field>
-              </div>
-              <Field label="Description">
-                <Textarea
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="What the service includes…"
-                />
-              </Field>
-              <div className="flex flex-wrap items-center gap-5">
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-900">
-                  <input
-                    type="checkbox"
-                    checked={form.popular}
-                    onChange={(e) => setForm({ ...form, popular: e.target.checked })}
-                    className="h-4 w-4 accent-brand-700"
-                  />
-                  Show in “Popular services”
-                </label>
-                {editing === "new" ? (
-                  <label className="flex items-center gap-2 text-sm font-semibold text-brand-900">
-                    Commission %
-                    <Input
-                      type="number"
-                      min={0}
-                      max={50}
-                      step={0.5}
-                      value={form.commissionPercent}
-                      onChange={(e) => setForm({ ...form, commissionPercent: e.target.value })}
-                      className="w-20"
-                    />
-                  </label>
-                ) : (
-                  <p className="text-xs text-slate-400">
-                    Commission {form.commissionPercent}% — adjust it in the Commission tab.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setEditing(null)}>
+      {editor.editing ? (
+        <EditorDialog
+          title={editor.editing === "new" ? "Add a service" : `Edit ${editor.editing.name}`}
+          onClose={() => editor.setEditing(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => editor.setEditing(null)}>
                 Cancel
               </Button>
-              <Button loading={saving} onClick={submit}>
-                {editing === "new" ? (
+              <Button loading={editor.saving} onClick={editor.submit}>
+                {editor.editing === "new" ? (
                   <>
                     <Plus className="h-4 w-4" /> Add service
                   </>
@@ -422,9 +296,106 @@ export default function AdminServices({ services, onMutated }: { services: Admin
                   "Save changes"
                 )}
               </Button>
+            </>
+          }
+        >
+          <div className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Service name">
+                <Input
+                  value={editor.form.name}
+                  onChange={(e) => editor.setForm({ ...editor.form, name: e.target.value })}
+                  placeholder="e.g. Geyser repair"
+                />
+              </Field>
+              <Field label="Name in Marathi (optional)">
+                <Input
+                  value={editor.form.nameMarathi}
+                  onChange={(e) => editor.setForm({ ...editor.form, nameMarathi: e.target.value })}
+                  placeholder="e.g. गीझर दुरुस्ती"
+                />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Category">
+                <Select
+                  value={editor.form.categoryId}
+                  onChange={(e) => editor.setForm({ ...editor.form, categoryId: e.target.value })}
+                >
+                  <option value="">Select category…</option>
+                  {cats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Price (₹)">
+                <Input
+                  type="number"
+                  min={1}
+                  value={editor.form.price}
+                  onChange={(e) => editor.setForm({ ...editor.form, price: e.target.value })}
+                  placeholder="499"
+                />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Duration (minutes)">
+                <Input
+                  type="number"
+                  min={15}
+                  max={600}
+                  value={editor.form.durationMinutes}
+                  onChange={(e) => editor.setForm({ ...editor.form, durationMinutes: e.target.value })}
+                />
+              </Field>
+              <Field label="Unit">
+                <Input
+                  value={editor.form.unit}
+                  onChange={(e) => editor.setForm({ ...editor.form, unit: e.target.value })}
+                  placeholder="per visit"
+                />
+              </Field>
+            </div>
+            <Field label="Description">
+              <Textarea
+                value={editor.form.description}
+                onChange={(e) => editor.setForm({ ...editor.form, description: e.target.value })}
+                placeholder="What the service includes…"
+              />
+            </Field>
+            <div className="flex flex-wrap items-center gap-5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-900">
+                <input
+                  type="checkbox"
+                  checked={editor.form.popular}
+                  onChange={(e) => editor.setForm({ ...editor.form, popular: e.target.checked })}
+                  className="h-4 w-4 accent-brand-700"
+                />
+                Show in “Popular services”
+              </label>
+              {editor.editing === "new" ? (
+                <label className="flex items-center gap-2 text-sm font-semibold text-brand-900">
+                  Commission %
+                  <Input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step={0.5}
+                    value={editor.form.commissionPercent}
+                    onChange={(e) => editor.setForm({ ...editor.form, commissionPercent: e.target.value })}
+                    className="w-20"
+                  />
+                </label>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Commission {editor.form.commissionPercent}% — adjust it in the Commission tab.
+                </p>
+              )}
             </div>
           </div>
-        </div>
+        </EditorDialog>
       ) : null}
 
       {/* Toggle confirmation */}

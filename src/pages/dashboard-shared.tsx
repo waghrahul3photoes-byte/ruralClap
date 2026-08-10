@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { BOOKING_STATUSES } from "../lib/constants";
+import { BOOKING_STATUSES, PAYOUT_STATUSES } from "../lib/constants";
+import { formatINR } from "../lib/utils";
 import { Badge } from "../components/ui";
 
 /* ---------- shared dashboard bits (used by pro + admin panels) ---------- */
@@ -59,13 +60,6 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge className={st.className}>{st.label}</Badge>;
 }
 
-export const PAYOUT_STATUSES: Record<string, { label: string; className: string }> = {
-  requested: { label: "Requested", className: "bg-amber-100 text-amber-800" },
-  approved: { label: "Approved", className: "bg-sky-100 text-sky-800" },
-  paid: { label: "Paid", className: "bg-emerald-100 text-emerald-800" },
-  rejected: { label: "Rejected", className: "bg-rose-100 text-rose-800" },
-};
-
 export function ProPayoutBadge({ status }: { status: string }) {
   const st = PAYOUT_STATUSES[status] || PAYOUT_STATUSES.requested;
   return <Badge className={st.className}>{st.label}</Badge>;
@@ -74,6 +68,40 @@ export function ProPayoutBadge({ status }: { status: string }) {
 export function monthLabel(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
   return `${new Date(y!, m! - 1, 1).toLocaleDateString("en-IN", { month: "short" })} '${String(y).slice(2)}`;
+}
+
+/* ---------- monthly trend bars (pro earnings + admin revenue) ---------- */
+
+export function TrendBars({
+  items,
+  gradient = "from-brand-500 to-brand-700",
+}: {
+  items: { label: string; value: number; sub?: string }[];
+  gradient?: string;
+}) {
+  if (items.length === 0) return null;
+  const max = Math.max(...items.map((i) => i.value), 1);
+  return (
+    <div className="mt-5 space-y-3">
+      {items.map((i) => (
+        <div key={i.label}>
+          <div className="mb-1 flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-600">{i.label}</span>
+            <span className="text-slate-500">
+              {formatINR(i.value)}
+              {i.sub ? <span className="text-slate-400">{i.sub}</span> : null}
+            </span>
+          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-brand-900/8">
+            <div
+              className={`h-full rounded-full bg-gradient-to-r ${gradient}`}
+              style={{ width: `${Math.max((i.value / max) * 100, i.value > 0 ? 4 : 0)}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /* ---------- pagination (admin + any long table) ---------- */

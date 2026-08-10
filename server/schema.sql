@@ -87,6 +87,22 @@ CREATE TABLE IF NOT EXISTS providers (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Pro work gallery — before/after photos of jobs done, shown on the pro's
+-- public profile and provider cards. Uploads are pre-optimized client-side
+-- (≤1600px JPEG, ~200-400KB) so rows stay small; stored as bytea in Postgres
+-- with no external storage dependency.
+CREATE TABLE IF NOT EXISTS provider_photos (
+  id          SERIAL PRIMARY KEY,
+  provider_id INT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL DEFAULT 'after' CHECK (kind IN ('before', 'after')),
+  mime        TEXT NOT NULL DEFAULT 'image/jpeg',
+  width       INT NOT NULL DEFAULT 0,
+  height      INT NOT NULL DEFAULT 0,
+  bytes       BYTEA NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS provider_photos_provider_idx ON provider_photos(provider_id);
+
 CREATE TABLE IF NOT EXISTS bookings (
   id           SERIAL PRIMARY KEY,
   booking_code TEXT UNIQUE NOT NULL,
@@ -103,6 +119,74 @@ CREATE TABLE IF NOT EXISTS bookings (
   total_price  INT NOT NULL,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Promo codes: admin-created discounts applied at checkout. Codes are stored
+-- uppercase; a booking snapshots the code + discount so history never changes.
+-- (Defined after bookings — promo_usages references it.)
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id                SERIAL PRIMARY KEY,
+  code              TEXT UNIQUE NOT NULL,
+  kind              TEXT NOT NULL DEFAULT 'percent' CHECK (kind IN ('percent', 'flat')),
+  value             NUMERIC(8,2) NOT NULL CHECK (value > 0),
+  min_booking_value NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (min_booking_value >= 0),
+  max_discount      NUMERIC(10,2) CHECK (max_discount IS NULL OR max_discount > 0),
+  valid_from        DATE,
+  valid_until       DATE,
+  usage_limit       INT CHECK (usage_limit IS NULL OR usage_limit > 0),
+  per_user_limit    INT NOT NULL DEFAULT 1 CHECK (per_user_limit > 0),
+  used_count        INT NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+  active            BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One row per redemption; the per-user limit counts these.
+CREATE TABLE IF NOT EXISTS promo_usages (
+  id              SERIAL PRIMARY KEY,
+  promo_id        INT NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+  booking_id      INT REFERENCES bookings(id) ON DELETE CASCADE,
+  user_id         INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  discount_amount NUMERIC(10,2) NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_promo_usages_promo ON promo_usages(promo_id);
+CREATE INDEX IF NOT EXISTS idx_promo_usages_user ON promo_usages(user_id);
+
+-- Booking lifecycle notification audit: every SMS/WhatsApp/email attempt is
+-- recorded (Knock), so admin can see what was sent even before API keys are
+-- configured (status 'skipped'). status: queued | sent | skipped | failed
+CREATE TABLE IF NOT EXISTS notifications (
+  id          SERIAL PRIMARY KEY,
+  booking_id  INT REFERENCES bookings(id) ON DELETE CASCADE,
+  user_id     INT REFERENCES users(id) ON DELETE CASCADE,
+  provider_id INT REFERENCES providers(id) ON DELETE CASCADE,
+  event       TEXT NOT NULL,
+  channel     TEXT NOT NULL DEFAULT 'sms,whatsapp,email',
+  recipient   TEXT,
+  status      TEXT NOT NULL DEFAULT 'queued',
+  error       TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_booking ON notifications(booking_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+
+-- In-app notification centre: the audit rows double as the feed, carrying a
+-- human-readable title/body, a deep link and read state.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS title TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS read BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Pro dashboard alert read-state: which derived-feed items (keys like 'new-12',
+-- 'done-12', 'update-12') a pro has already seen. Survives page refresh.
+CREATE TABLE IF NOT EXISTS provider_notification_reads (
+  id          SERIAL PRIMARY KEY,
+  provider_id INT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  notif_key   TEXT NOT NULL,
+  read_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (provider_id, notif_key)
+);
+CREATE INDEX IF NOT EXISTS idx_provider_notif_reads_provider ON provider_notification_reads(provider_id);
 
 CREATE TABLE IF NOT EXISTS reviews (
   id          SERIAL PRIMARY KEY,
@@ -140,6 +224,8 @@ ALTER TABLE providers ADD COLUMN IF NOT EXISTS availability TEXT[] NOT NULL DEFA
 -- Provider lifecycle: "hold" — suspended pros are excluded from the marketplace
 -- (no new job assignments, no job/payout actions) until the admin releases them.
 ALTER TABLE providers ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'; -- active | suspended
+-- Per-pro commission override: NULL = inherit the service default at booking time.
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS commission_percent NUMERIC(3,1);
 
 -- Professional coverage areas: drawn on a map and stored as GeoJSON polygons
 -- ([lng, lat] order, matching MapLibre GL / Google Maps). service_areas is the
@@ -157,6 +243,15 @@ ALTER TABLE localities ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 -- has no coordinates — the coverage check is then skipped (can't verify).
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+
+-- Promo snapshot on the booking: total_price holds the discounted total the
+-- customer actually pays (payments, pro earnings and refunds all read it), so
+-- original_price remembers the pre-discount amount for display, and the code +
+-- discount are kept for history.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_id INT REFERENCES promo_codes(id) ON DELETE SET NULL;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_code TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS original_price NUMERIC(10,2);
 
 -- Payout requests: pros withdraw from their earnings; admin approves / rejects.
 CREATE TABLE IF NOT EXISTS payouts (

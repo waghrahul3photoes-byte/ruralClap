@@ -1,20 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarCheck, CheckCircle2, MapPin, Phone, UserRound } from "lucide-react";
 import type { ProJob } from "../../lib/types";
 import { formatINR, formatSlotDate } from "../../lib/utils";
-import { Button, EmptyState } from "../../components/ui";
+import { Button, EmptyState, FilterPills } from "../../components/ui";
 import { StatusBadge } from "../dashboard-shared";
 
 /* ---------- pro jobs ---------- */
+
+const bucketFor = (status: string) =>
+  status === "confirmed"
+    ? "open"
+    : status === "in_progress"
+      ? "in_progress"
+      : status === "completed"
+        ? "completed"
+        : status === "cancelled"
+          ? "cancelled"
+          : "all";
 
 export default function ProJobs({
   jobs,
   busyId,
   onStatus,
+  focusId = null,
+  onFocusDismiss,
 }: {
   jobs: ProJob[];
   busyId: number | null;
   onStatus: (job: ProJob, status: "in_progress" | "completed") => void;
+  /** When set, the matching job is highlighted, its filter auto-selected and it's scrolled into view. */
+  focusId?: number | null;
+  onFocusDismiss?: () => void;
 }) {
   const [filter, setFilter] = useState<string>("open");
   const statuses = ["open", "in_progress", "completed", "cancelled", "all"] as const;
@@ -23,6 +39,17 @@ export default function ProJobs({
     if (filter === "all") return true;
     return j.status === filter;
   });
+
+  // Jumping in from a notification: pick the right status bucket for that job,
+  // then scroll to it once the filtered list has re-rendered.
+  useEffect(() => {
+    if (focusId == null) return;
+    const job = jobs.find((j) => j.id === focusId);
+    if (job) setFilter(bucketFor(job.status));
+    requestAnimationFrame(() => {
+      document.getElementById(`pro-job-${focusId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [focusId, jobs]);
 
   return (
     <div className="rounded-2xl border border-brand-900/8 bg-white shadow-soft">
@@ -34,17 +61,15 @@ export default function ProJobs({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {statuses.map((s) => (
-            <button
-              key={s}
-              onClick={() => setFilter(s)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold capitalize transition-all ${
-                filter === s ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
-              }`}
-            >
-              {s}
-            </button>
-          ))}
+          <FilterPills
+            value={filter}
+            onChange={(s) => {
+              setFilter(s);
+              onFocusDismiss?.();
+            }}
+            options={statuses.map((s) => ({ id: s, label: s }))}
+            className="capitalize"
+          />
         </div>
       </div>
 
@@ -57,7 +82,13 @@ export default function ProJobs({
       ) : (
         <div className="divide-y divide-brand-900/5">
           {filtered.map((job) => (
-            <div key={job.id} className="flex flex-wrap items-start justify-between gap-4 p-5 transition-colors hover:bg-brand-50/40">
+            <div
+              key={job.id}
+              id={`pro-job-${job.id}`}
+              className={`flex flex-wrap items-start justify-between gap-4 p-5 transition-colors ${
+                job.id === focusId ? "bg-brand-50/70 ring-2 ring-inset ring-brand-500/50" : "hover:bg-brand-50/40"
+              }`}
+            >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[15px] font-bold text-brand-950">{job.service_name}</p>
@@ -82,7 +113,10 @@ export default function ProJobs({
                   </p>
                   <p className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="truncate">{job.address}{job.locality ? `, ${job.locality}` : ""}</span>
+                    <span className="truncate">
+                      {job.address}
+                      {job.locality ? `, ${job.locality}` : ""}
+                    </span>
                   </p>
                 </div>
                 {job.notes ? (

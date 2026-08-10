@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api, getToken, removeToken, setToken } from "../lib/api";
+import { track } from "../lib/analytics";
 import type { User } from "../lib/types";
 
 type AuthContextValue = {
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     setToken(data.token);
     setUser(data.user);
+    track("login", { method: "email", role: data.user.role });
     return data.user;
   };
 
@@ -63,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     setToken(data.token);
     setUser(data.user);
+    track("signup", { method: "email", role: data.user.role });
     return data.user;
   };
 
@@ -71,11 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

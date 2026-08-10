@@ -1,6 +1,7 @@
+import { useEffect } from "react";
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Loader2, Star } from "lucide-react";
+import { AlertTriangle, Loader2, Star, X } from "lucide-react";
 
 /* ---------- Button ---------- */
 
@@ -70,6 +71,37 @@ export function Button({
     <button type={type} className={cls} disabled={disabled || loading} onClick={onClick}>
       {inner}
     </button>
+  );
+}
+
+/* ---------- Filter pills (segmented status/category toggles) ---------- */
+
+export function FilterPills<T extends string>({
+  options,
+  value,
+  onChange,
+  className = "",
+}: {
+  options: { id: T; label: ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  /** Extra classes applied to each pill, e.g. "capitalize". */
+  className?: string;
+}) {
+  return (
+    <>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          onClick={() => onChange(o.id)}
+          className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+            value === o.id ? "bg-brand-800 text-white" : "bg-brand-900/5 text-slate-600 hover:bg-brand-900/10"
+          } ${className}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </>
   );
 }
 
@@ -188,6 +220,63 @@ export function SectionHeading({ eyebrow, title, desc }: { eyebrow?: string; tit
   );
 }
 
+/* ---------- Modal (generic overlay shell) ---------- */
+
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  maxWidth = "max-w-md",
+}: {
+  open: boolean;
+  title: ReactNode;
+  onClose: () => void;
+  children?: ReactNode;
+  footer?: ReactNode;
+  maxWidth?: string;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className={`max-h-[90vh] w-full ${maxWidth} animate-pop overflow-y-auto rounded-3xl bg-white p-6 shadow-lift`}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === "string" ? title : undefined}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">{title}</div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-brand-900/5 hover:text-brand-900"
+            aria-label="Close"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+        {footer ? <div className="mt-6 flex justify-end gap-2">{footer}</div> : null}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Confirm dialog (replaces window.confirm) ---------- */
 
 export function ConfirmDialog({
@@ -209,20 +298,10 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/50 p-4 backdrop-blur-sm"
-      onClick={onCancel}
-      role="presentation"
-    >
-      <div
-        className="w-full max-w-md animate-pop rounded-3xl bg-white p-6 shadow-lift"
-        onClick={(e) => e.stopPropagation()}
-        role="alertdialog"
-        aria-modal="true"
-        aria-label={title}
-      >
+    <Modal
+      open={open}
+      title={
         <div className="flex items-start gap-3.5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
             <AlertTriangle className="h-5 w-5" />
@@ -232,15 +311,18 @@ export function ConfirmDialog({
             <div className="mt-1 text-sm leading-relaxed text-slate-600">{message}</div>
           </div>
         </div>
-        <div className="mt-6 flex justify-end gap-2">
+      }
+      onClose={onCancel}
+      footer={
+        <>
           <Button variant="ghost" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Button>
           <Button variant="danger" loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }
