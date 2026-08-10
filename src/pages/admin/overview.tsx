@@ -21,6 +21,7 @@ import { getToken } from "../../lib/api";
 import { formatINR } from "../../lib/utils";
 import { Button, Input, Select } from "../../components/ui";
 import { StatCard, TrendBars, monthLabel } from "../dashboard-shared";
+import { TableShell } from "./shared";
 
 /* ---------- overview: platform pulse ---------- */
 
@@ -205,32 +206,32 @@ export default function AdminOverview({
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {/* Category breakdown */}
-            <div className="rounded-2xl border border-brand-900/8 bg-white p-5 shadow-soft">
+            <div className="flex flex-col gap-3">
               <h3 className="flex items-center gap-2 text-sm font-extrabold text-brand-950">
                 <PieChart className="h-4 w-4 text-brand-600" /> Revenue by category
               </h3>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                    <tr>
-                      <th className="pb-2">Category</th>
-                      <th className="pb-2 text-right">Jobs</th>
-                      <th className="pb-2 text-right">Gross</th>
-                      <th className="pb-2 text-right">Platform fee</th>
+              <TableShell
+                minWidth={480}
+                head={
+                  <>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Jobs</th>
+                    <th className="px-4 py-3 text-right">Gross</th>
+                    <th className="px-4 py-3 text-right">Platform fee</th>
+                  </>
+                }
+              >
+                <tbody className="divide-y divide-brand-900/5">
+                  {earnings.byCategory.map((c) => (
+                    <tr key={c.category}>
+                      <td className="px-4 py-3 font-semibold text-brand-950">{c.category}</td>
+                      <td className="px-4 py-3 text-right text-slate-500">{c.bookings}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-brand-800">{formatINR(c.gross)}</td>
+                      <td className="px-4 py-3 text-right text-emerald-700">{formatINR(c.fees)}</td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-brand-900/5">
-                    {earnings.byCategory.map((c) => (
-                      <tr key={c.category}>
-                        <td className="py-2 font-semibold text-brand-950">{c.category}</td>
-                        <td className="py-2 text-right text-slate-500">{c.bookings}</td>
-                        <td className="py-2 text-right font-semibold text-brand-800">{formatINR(c.gross)}</td>
-                        <td className="py-2 text-right text-emerald-700">{formatINR(c.fees)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </TableShell>
             </div>
 
             {/* Monthly trend */}
