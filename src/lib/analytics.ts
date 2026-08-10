@@ -13,10 +13,6 @@ declare global {
   }
 }
 
-export function analyticsEnabled(): boolean {
-  return Boolean(GA_ID);
-}
-
 export function initAnalytics(): void {
   if (!GA_ID || window.gtag) return;
   window.dataLayer = window.dataLayer || [];
