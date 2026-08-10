@@ -3,10 +3,11 @@
 // The booking lifecycle is audited end-to-end (booking-confirmed, new-job,
 // job-started, job-completed — all skipped without a KNOCK_API_KEY), the
 // in-app notification centre exposes feed/unread/read, the pro read state
-// persists server-side, and the per-pro commission override + earnings CSV
-// exports/totals work. These flows share one DB because later tests read the
-// audit rows the lifecycle test created. Each file boots its own throwaway
-// Postgres DB via helpers.mjs.
+// persists server-side, and the per-pro commission override wins over the
+// service default. (The earnings CSV exports + filtered totals live in
+// admin.test.mjs and money.test.mjs — see those files.) These flows share one
+// DB because later tests read the audit rows the lifecycle test created. Each
+// file boots its own throwaway Postgres DB via helpers.mjs.
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +15,6 @@ import { bootstrapTest, teardownTest, tomorrow } from "./helpers.mjs";
 
 let server;
 let dbName;
-let base = "";
 let req;
 let adminToken = "";
 let customerToken = "";
@@ -26,7 +26,6 @@ before(async () => {
   const ctx = await bootstrapTest();
   server = ctx.server;
   dbName = ctx.dbName;
-  base = ctx.base;
   req = ctx.req;
   adminToken = ctx.adminToken;
   customerToken = ctx.customerToken;
@@ -208,93 +207,5 @@ describe("notifications & commission", () => {
       assert.ok(r.customer_name && r.address, "history row has customer + address for the detail view");
     }
 
-    // The full earnings history is downloadable as CSV (raw fetch — the body is text, not JSON).
-    const csvRes = await fetch(base + "/providers/me/earnings/export.csv", {
-      headers: { Authorization: `Bearer ${proToken}` },
-    });
-    assert.equal(csvRes.status, 200, "csv export loads");
-    assert.match(csvRes.headers.get("content-type") || "", /text\/csv/, "csv content type");
-    const csvText = await csvRes.text();
-    assert.ok(csvText.includes("Booking Code") && csvText.includes("You Kept (INR)"), "csv has headers");
-    assert.ok(csvText.includes("RC-"), "csv includes a booking row");
-
-    // Admins get the same export across all pros — with pro names.
-    const adminCsv = await fetch(base + "/admin/earnings/export.csv", {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(adminCsv.status, 200, "admin csv loads");
-    assert.match(adminCsv.headers.get("content-type") || "", /text\/csv/, "admin csv content type");
-    const adminCsvText = await adminCsv.text();
-    assert.ok(
-      adminCsvText.includes("Professional") && adminCsvText.includes("Pro Kept (INR)"),
-      "admin csv has headers"
-    );
-    assert.ok(adminCsvText.includes("RC-"), "admin csv includes a booking row");
-
-    // Role guard: a customer token cannot export.
-    const denied = await fetch(base + "/admin/earnings/export.csv", {
-      headers: { Authorization: `Bearer ${customerToken}` },
-    });
-    assert.equal(denied.status, 403, "non-admin cannot export");
-
-    // Filters: a date range around today still includes the lifecycle booking…
-    const d = new Date();
-    const p2 = (n) => String(n).padStart(2, "0");
-    const todayStr = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-    const ranged = await fetch(base + `/admin/earnings/export.csv?from=${todayStr}&to=${todayStr}`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(ranged.status, 200, "date-filtered export loads");
-    const rangedText = await ranged.text();
-    assert.ok(rangedText.includes("RC-"), "today's booking stays in range");
-
-    // …an out-of-range window returns headers only…
-    const empty = await fetch(base + "/admin/earnings/export.csv?from=2020-01-01&to=2020-01-02", {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(empty.status, 200, "empty-window export loads");
-    assert.ok(!(await empty.text()).includes("RC-"), "out-of-range window excludes rows");
-
-    // …and a provider filter scopes to that professional's bookings.
-    const byPro = await fetch(base + `/admin/earnings/export.csv?providerId=${pid}`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(byPro.status, 200, "provider-filtered export loads");
-    const byProText = await byPro.text();
-    assert.ok(byProText.includes("RC-"), "provider-filtered export has the pro's booking");
-
-    // Filtered totals: mirror the export scope and filters.
-    const totalsRes = await fetch(base + "/admin/earnings/totals", {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(totalsRes.status, 200, "totals load");
-    const totals = await totalsRes.json();
-    assert.equal(totals.gross, totals.fees + totals.payouts, "gross = fees + payouts");
-    assert.ok(Number.isInteger(totals.gross) && Number.isInteger(totals.fees), "totals are integers");
-    assert.ok(totals.count >= 1, "totals count includes bookings");
-
-    // Provider filter flows into totals — the count matches the filtered export's rows.
-    const byProTotals = await fetch(base + `/admin/earnings/totals?providerId=${pid}`, {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    const pt = await byProTotals.json();
-    assert.ok(pt.count >= 1, "provider-filtered totals keep the pro's bookings");
-    assert.ok(pt.count <= totals.count, "provider-filtered totals are a subset");
-    assert.equal(pt.gross, pt.fees + pt.payouts, "filtered gross = fees + payouts");
-    assert.equal(pt.count, (byProText.match(/RC-/g) || []).length, "totals count equals filtered export rows");
-
-    // Out-of-range window zeroes the totals.
-    const emptyTotals = await fetch(base + "/admin/earnings/totals?from=2020-01-01&to=2020-01-02", {
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    const et = await emptyTotals.json();
-    assert.equal(et.count, 0, "empty window totals count is zero");
-    assert.equal(et.gross, 0, "empty window totals gross is zero");
-
-    // Role guard: a customer token cannot see totals.
-    const deniedTotals = await fetch(base + "/admin/earnings/totals", {
-      headers: { Authorization: `Bearer ${customerToken}` },
-    });
-    assert.equal(deniedTotals.status, 403, "non-admin cannot see totals");
   });
 });
