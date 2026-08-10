@@ -17,7 +17,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { AdminEarnings, AdminEarningsTotals, AdminProvider, AdminStats } from "../../lib/types";
-import { getToken } from "../../lib/api";
+import { api } from "../../lib/api";
 import { formatINR } from "../../lib/utils";
 import { Button, Input, Select } from "../../components/ui";
 import { StatCard, TrendBars, monthLabel } from "../dashboard-shared";
@@ -53,11 +53,7 @@ export default function AdminOverview({
     const t = setTimeout(async () => {
       setTotalsLoading(true);
       try {
-        const res = await fetch(`/api/admin/earnings/totals${q ? `?${q}` : ""}`, {
-          headers: { Authorization: `Bearer ${getToken()}` },
-        });
-        if (!res.ok) throw new Error("totals");
-        const data = (await res.json()) as AdminEarningsTotals;
+        const data = await api<AdminEarningsTotals>(`/admin/earnings/totals${q ? `?${q}` : ""}`);
         if (!cancelled) setTotals(data);
       } catch {
         // keep previous totals on failure
