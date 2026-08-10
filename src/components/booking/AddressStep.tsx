@@ -1,8 +1,9 @@
-import { MapPin, ShieldAlert, ShieldCheck } from "lucide-react";
-import type { GeoPolygon } from "../../lib/types";
+import { useState } from "react";
+import { Bookmark, BookmarkPlus, MapPin, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import type { GeoPolygon, SavedAddress } from "../../lib/types";
 import type { LatLng, PinMapHandle } from "../PinMap";
 import { PinMap } from "../PinMap";
-import { Field, Input, Select, Textarea } from "../ui";
+import { Button, Field, Input, Select, Textarea } from "../ui";
 import type { BookingProvider } from "./types";
 
 /* Step 2 — service address + pin on the coverage map */
@@ -23,6 +24,12 @@ export function AddressStep({
   onLandmark,
   notes,
   onNotes,
+  savedAddresses,
+  addressError,
+  savingAddress,
+  onApplyAddress,
+  onSaveAddress,
+  onDeleteAddress,
 }: {
   localities: string[];
   locality: string;
@@ -40,12 +47,64 @@ export function AddressStep({
   onLandmark: (v: string) => void;
   notes: string;
   onNotes: (v: string) => void;
+  savedAddresses: SavedAddress[];
+  addressError: string | null;
+  savingAddress: boolean;
+  onApplyAddress: (sa: SavedAddress) => void;
+  onSaveAddress: (label: string) => void;
+  onDeleteAddress: (id: number) => void;
 }) {
+  // Pure UI state for the "save this address" inline form (the wizard state
+  // machine in useBooking stays the single source of truth for the fields).
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveLabel, setSaveLabel] = useState("Home");
+
+  const commitSave = () => {
+    onSaveAddress(saveLabel.trim() || "Home");
+    setSaveOpen(false);
+    setSaveLabel("Home");
+  };
+
   return (
     <div>
       <h2 className="text-xl font-extrabold text-brand-950">Service address</h2>
       <p className="mt-1 text-sm text-slate-500">Where should the professional come?</p>
       <div className="mt-6 space-y-5">
+        {/* Saved-address presets — tap to autofill the whole form */}
+        {savedAddresses.length > 0 ? (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400">Saved addresses</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {savedAddresses.map((sa) => (
+                <div
+                  key={sa.id}
+                  className="group flex items-center overflow-hidden rounded-full border border-brand-900/10 bg-brand-50"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onApplyAddress(sa)}
+                    title={`${sa.address}${sa.locality ? `, ${sa.locality}` : ""}`}
+                    className="flex items-center gap-1.5 py-1.5 pl-3 pr-1.5 text-xs font-bold text-brand-900 transition-colors hover:bg-brand-100"
+                  >
+                    <Bookmark
+                      className={`h-3 w-3 ${sa.is_default ? "fill-brand-600 text-brand-600" : "text-brand-600"}`}
+                    />
+                    {sa.label}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${sa.label}`}
+                    onClick={() => onDeleteAddress(sa.id)}
+                    className="px-2 py-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         <Field label="Locality in Nashik">
           <Select value={locality} onChange={(e) => onLocality(e.target.value)}>
             <option value="">Select locality…</option>
@@ -119,6 +178,37 @@ export function AddressStep({
             placeholder="Near XYZ hospital / temple"
           />
         </Field>
+
+        {/* Save this address as a preset */}
+        <div className="flex flex-wrap items-center gap-2">
+          {saveOpen ? (
+            <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-brand-900/10 bg-brand-50/60 p-3 sm:w-auto">
+              <Input
+                value={saveLabel}
+                onChange={(e) => setSaveLabel(e.target.value)}
+                maxLength={40}
+                placeholder="Label — e.g. Home, Work"
+                className="sm:w-52"
+              />
+              <Button type="button" size="sm" loading={savingAddress} onClick={commitSave}>
+                <BookmarkPlus className="h-4 w-4" /> Save
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setSaveOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSaveOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 underline-offset-2 transition-colors hover:text-brand-900 hover:underline"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" /> Save this address for next time
+            </button>
+          )}
+          {addressError ? <p className="text-xs font-semibold text-rose-600">{addressError}</p> : null}
+        </div>
+
         <Field label="Notes for the professional (optional)">
           <Textarea
             value={notes}
