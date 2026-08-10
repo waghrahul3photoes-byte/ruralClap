@@ -145,3 +145,7 @@ export function useCrudEditor<T, F>(opts: {
   };
   return { editing, form, saving, setForm, setEditing, openNew, openEdit, submit };
 }
+
+// The editor state as consumed by the extracted dialog components — lets a
+// page hand its useCrudEditor result straight to a <ServiceEditor/> etc.
+export type CrudEditorState<T, F> = ReturnType<typeof useCrudEditor<T, F>>;

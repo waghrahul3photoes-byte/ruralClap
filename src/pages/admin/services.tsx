@@ -3,36 +3,13 @@ import { CheckCircle2, Clock, Layers, Pencil, Plus, Sparkles } from "lucide-reac
 import type { AdminCategory, AdminService } from "../../lib/types";
 import { api } from "../../lib/api";
 import { formatINR } from "../../lib/utils";
-import { Badge, Button, ConfirmDialog, Field, FilterPills, Input, Select, Textarea } from "../../components/ui";
+import { Badge, Button, ConfirmDialog, FilterPills } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { Pagination, usePaged } from "../dashboard-shared";
-import { EditorDialog, PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
+import { PAGE_SIZE, SearchInput, TableShell, useCrudEditor } from "./shared";
+import { ServiceEditor, EMPTY_SERVICE_FORM, type ServiceForm } from "./ServiceEditor";
 
 /* ---------- service catalog management ---------- */
-
-type ServiceForm = {
-  name: string;
-  nameMarathi: string;
-  categoryId: string;
-  price: string;
-  unit: string;
-  durationMinutes: string;
-  popular: boolean;
-  commissionPercent: string;
-  description: string;
-};
-
-const EMPTY_FORM: ServiceForm = {
-  name: "",
-  nameMarathi: "",
-  categoryId: "",
-  price: "",
-  unit: "per visit",
-  durationMinutes: "60",
-  popular: false,
-  commissionPercent: "15",
-  description: "",
-};
 
 export default function AdminServices({ services, onMutated }: { services: AdminService[]; onMutated: () => void }) {
   const { notify } = useToast();
@@ -43,7 +20,7 @@ export default function AdminServices({ services, onMutated }: { services: Admin
   const [activeTarget, setActiveTarget] = useState<AdminService | null>(null);
 
   const editor = useCrudEditor<AdminService, ServiceForm>({
-    emptyForm: EMPTY_FORM,
+    emptyForm: EMPTY_SERVICE_FORM,
     toForm: (s) => ({
       name: s.name,
       nameMarathi: s.name_marathi ?? "",
@@ -277,125 +254,7 @@ export default function AdminServices({ services, onMutated }: { services: Admin
       </TableShell>
 
       {/* Add / edit modal */}
-      {editor.editing ? (
-        <EditorDialog
-          title={editor.editing === "new" ? "Add a service" : `Edit ${editor.editing.name}`}
-          onClose={() => editor.setEditing(null)}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => editor.setEditing(null)}>
-                Cancel
-              </Button>
-              <Button loading={editor.saving} onClick={editor.submit}>
-                {editor.editing === "new" ? (
-                  <>
-                    <Plus className="h-4 w-4" /> Add service
-                  </>
-                ) : (
-                  "Save changes"
-                )}
-              </Button>
-            </>
-          }
-        >
-          <div className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Service name">
-                <Input
-                  value={editor.form.name}
-                  onChange={(e) => editor.setForm({ ...editor.form, name: e.target.value })}
-                  placeholder="e.g. Geyser repair"
-                />
-              </Field>
-              <Field label="Name in Marathi (optional)">
-                <Input
-                  value={editor.form.nameMarathi}
-                  onChange={(e) => editor.setForm({ ...editor.form, nameMarathi: e.target.value })}
-                  placeholder="e.g. गीझर दुरुस्ती"
-                />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Category">
-                <Select
-                  value={editor.form.categoryId}
-                  onChange={(e) => editor.setForm({ ...editor.form, categoryId: e.target.value })}
-                >
-                  <option value="">Select category…</option>
-                  {cats.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Price (₹)">
-                <Input
-                  type="number"
-                  min={1}
-                  value={editor.form.price}
-                  onChange={(e) => editor.setForm({ ...editor.form, price: e.target.value })}
-                  placeholder="499"
-                />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Duration (minutes)">
-                <Input
-                  type="number"
-                  min={15}
-                  max={600}
-                  value={editor.form.durationMinutes}
-                  onChange={(e) => editor.setForm({ ...editor.form, durationMinutes: e.target.value })}
-                />
-              </Field>
-              <Field label="Unit">
-                <Input
-                  value={editor.form.unit}
-                  onChange={(e) => editor.setForm({ ...editor.form, unit: e.target.value })}
-                  placeholder="per visit"
-                />
-              </Field>
-            </div>
-            <Field label="Description">
-              <Textarea
-                value={editor.form.description}
-                onChange={(e) => editor.setForm({ ...editor.form, description: e.target.value })}
-                placeholder="What the service includes…"
-              />
-            </Field>
-            <div className="flex flex-wrap items-center gap-5">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-900">
-                <input
-                  type="checkbox"
-                  checked={editor.form.popular}
-                  onChange={(e) => editor.setForm({ ...editor.form, popular: e.target.checked })}
-                  className="h-4 w-4 accent-brand-700"
-                />
-                Show in “Popular services”
-              </label>
-              {editor.editing === "new" ? (
-                <label className="flex items-center gap-2 text-sm font-semibold text-brand-900">
-                  Commission %
-                  <Input
-                    type="number"
-                    min={0}
-                    max={50}
-                    step={0.5}
-                    value={editor.form.commissionPercent}
-                    onChange={(e) => editor.setForm({ ...editor.form, commissionPercent: e.target.value })}
-                    className="w-20"
-                  />
-                </label>
-              ) : (
-                <p className="text-xs text-slate-400">
-                  Commission {editor.form.commissionPercent}% — adjust it in the Commission tab.
-                </p>
-              )}
-            </div>
-          </div>
-        </EditorDialog>
-      ) : null}
+      {editor.editing ? <ServiceEditor editor={editor} cats={cats} /> : null}
 
       {/* Toggle confirmation */}
       <ConfirmDialog
