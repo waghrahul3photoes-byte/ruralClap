@@ -73,10 +73,7 @@ export type CoverageSummary = {
 };
 
 /** Rolling totals over a coverage verdict map — badge counts & the "none cover" nudge. */
-export function coverageSummary(
-  results: Record<string, boolean>,
-  providers: { id: number }[]
-): CoverageSummary {
+export function coverageSummary(results: Record<string, boolean>, providers: { id: number }[]): CoverageSummary {
   const coveredCount = providers.filter((p) => results[String(p.id)] === true).length;
   const hasVerdicts = Object.keys(results).length > 0;
   const noneCover = providers.length > 0 && hasVerdicts && providers.every((p) => results[String(p.id)] === false);

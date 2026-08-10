@@ -212,69 +212,68 @@ export default function AdminServices({ services, onMutated }: { services: Admin
         }
       >
         <tbody className="divide-y divide-brand-900/5">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
-                  No services match this filter.
+          {filtered.length === 0 ? (
+            <tr>
+              <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
+                No services match this filter.
+              </td>
+            </tr>
+          ) : (
+            slice(filtered).map((s) => (
+              <tr key={s.id} className={`transition-colors ${s.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
+                <td className="px-4 py-3">
+                  <p
+                    className={`font-semibold ${s.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
+                  >
+                    {s.name}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {s.slug}
+                    {s.name_marathi ? ` · ${s.name_marathi}` : ""}
+                  </p>
+                </td>
+                <td className="px-4 py-3 text-slate-600">{s.category_name}</td>
+                <td className="px-4 py-3 text-right">
+                  <span className="font-bold text-brand-800">{formatINR(s.price)}</span>
+                  <span className="text-[11px] text-slate-400"> / {s.unit}</span>
+                </td>
+                <td className="px-4 py-3 text-right text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-brand-600" /> {s.duration_minutes} min
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  {s.popular ? (
+                    <Badge className="mr-1 bg-amber-100 text-amber-700">
+                      <Sparkles className="h-3 w-3" /> Popular
+                    </Badge>
+                  ) : null}
+                  {s.active ? (
+                    <Badge className="bg-emerald-100 text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" /> Live
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-slate-200 text-slate-500">Deactivated</Badge>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => openEdit(s)}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" loading={busyId === s.id} onClick={() => setActiveTarget(s)}>
+                      {s.active ? "Deactivate" : "Activate"}
+                    </Button>
+                  </div>
                 </td>
               </tr>
-            ) : (
-              slice(filtered).map((s) => (
-                <tr key={s.id} className={`transition-colors ${s.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
-                  <td className="px-4 py-3">
-                    <p
-                      className={`font-semibold ${s.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
-                    >
-                      {s.name}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      {s.slug}
-                      {s.name_marathi ? ` · ${s.name_marathi}` : ""}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{s.category_name}</td>
-                  <td className="px-4 py-3 text-right">
-                    <span className="font-bold text-brand-800">{formatINR(s.price)}</span>
-                    <span className="text-[11px] text-slate-400"> / {s.unit}</span>
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-600">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-brand-600" /> {s.duration_minutes} min
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {s.popular ? (
-                      <Badge className="mr-1 bg-amber-100 text-amber-700">
-                        <Sparkles className="h-3 w-3" /> Popular
-                      </Badge>
-                    ) : null}
-                    {s.active ? (
-                      <Badge className="bg-emerald-100 text-emerald-700">
-                        <CheckCircle2 className="h-3 w-3" /> Live
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-slate-200 text-slate-500">Deactivated</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => openEdit(s)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
-                      <Button size="sm" variant="ghost" loading={busyId === s.id} onClick={() => setActiveTarget(s)}>
-                        {s.active ? "Deactivate" : "Activate"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        footer={
-          filtered.length > 0 ? (
-            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-          ) : null
-        }
+            ))
+          )}
+        </tbody>
+        footer=
+        {filtered.length > 0 ? (
+          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+        ) : null}
       </TableShell>
 
       {/* Add / edit modal */}

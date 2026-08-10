@@ -171,85 +171,78 @@ export default function AdminPromos({ promos, onMutated }: { promos: PromoCode[]
         }
       >
         <tbody className="divide-y divide-brand-900/5">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
-                  No promo codes match this search.
+          {filtered.length === 0 ? (
+            <tr>
+              <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
+                No promo codes match this search.
+              </td>
+            </tr>
+          ) : (
+            slice(filtered).map((p) => (
+              <tr key={p.id} className={`transition-colors ${p.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
+                <td className="px-4 py-3">
+                  <span className="rounded-lg bg-brand-900/5 px-2 py-1 font-mono text-xs font-extrabold text-brand-800">
+                    {p.code}
+                  </span>
+                </td>
+                <td className="px-4 py-3 font-semibold text-brand-950">
+                  {discountLabel(p)}
+                  {p.max_discount != null ? (
+                    <span className="ml-1.5 text-xs font-normal text-slate-400">(max {formatINR(p.max_discount)})</span>
+                  ) : null}
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  {p.min_booking_value > 0 ? formatINR(p.min_booking_value) : <span className="text-slate-300">—</span>}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-600">
+                  {p.valid_from || p.valid_until ? (
+                    <>
+                      {p.valid_from ? fmtDate(p.valid_from) : "∞"} → {p.valid_until ? fmtDate(p.valid_until) : "∞"}
+                    </>
+                  ) : (
+                    <span className="text-slate-300">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <span className="font-mono text-xs font-bold text-brand-950">
+                    {p.used_count}
+                    <span className="text-slate-400"> / {p.usage_limit ?? "∞"}</span>
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-center text-slate-600">{p.per_user_limit}</td>
+                <td className="px-4 py-3">
+                  {p.active ? (
+                    <Badge className="bg-emerald-100 text-emerald-700">Live</Badge>
+                  ) : (
+                    <Badge className="bg-slate-200 text-slate-500">Off</Badge>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => editor.openEdit(p)}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => setActiveTarget(p)}>
+                      {p.active ? "Deactivate" : "Activate"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-rose-600 hover:bg-rose-50"
+                      onClick={() => setDeleteTarget(p)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </td>
               </tr>
-            ) : (
-              slice(filtered).map((p) => (
-                <tr key={p.id} className={`transition-colors ${p.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
-                  <td className="px-4 py-3">
-                    <span className="rounded-lg bg-brand-900/5 px-2 py-1 font-mono text-xs font-extrabold text-brand-800">
-                      {p.code}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-brand-950">
-                    {discountLabel(p)}
-                    {p.max_discount != null ? (
-                      <span className="ml-1.5 text-xs font-normal text-slate-400">
-                        (max {formatINR(p.max_discount)})
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {p.min_booking_value > 0 ? (
-                      formatINR(p.min_booking_value)
-                    ) : (
-                      <span className="text-slate-300">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    {p.valid_from || p.valid_until ? (
-                      <>
-                        {p.valid_from ? fmtDate(p.valid_from) : "∞"} → {p.valid_until ? fmtDate(p.valid_until) : "∞"}
-                      </>
-                    ) : (
-                      <span className="text-slate-300">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="font-mono text-xs font-bold text-brand-950">
-                      {p.used_count}
-                      <span className="text-slate-400"> / {p.usage_limit ?? "∞"}</span>
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-center text-slate-600">{p.per_user_limit}</td>
-                  <td className="px-4 py-3">
-                    {p.active ? (
-                      <Badge className="bg-emerald-100 text-emerald-700">Live</Badge>
-                    ) : (
-                      <Badge className="bg-slate-200 text-slate-500">Off</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => editor.openEdit(p)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
-                      <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => setActiveTarget(p)}>
-                        {p.active ? "Deactivate" : "Activate"}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-rose-600 hover:bg-rose-50"
-                        onClick={() => setDeleteTarget(p)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        footer={
-          filtered.length > 0 ? (
-            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-          ) : null
-        }
+            ))
+          )}
+        </tbody>
+        footer=
+        {filtered.length > 0 ? (
+          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+        ) : null}
       </TableShell>
 
       {/* Add / edit modal */}

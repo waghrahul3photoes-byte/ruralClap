@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   BadgeCheck,
@@ -13,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../../lib/api";
+import { useFetch } from "../../lib/useFetch";
 import { useAuth } from "../../context/AuthContext";
 import type { ProJob, ProNotification, ProPayouts, ProReview, ProStats, ProviderProfile } from "../../lib/types";
 import { fmtRating, initials } from "../../lib/utils";
@@ -48,61 +49,63 @@ export default function ProDashboard() {
   const { user } = useAuth();
   const { notify } = useToast();
   const [tab, setTab] = useState<ProTabId>("overview");
-  const [stats, setStats] = useState<ProStats | null>(null);
-  const [jobs, setJobs] = useState<ProJob[]>([]);
-  const [reviews, setReviews] = useState<ProReview[]>([]);
-  const [notifications, setNotifications] = useState<ProNotification[]>([]);
-  const [payouts, setPayouts] = useState<ProPayouts>({ payouts: [], pendingAmount: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   // Job card a notification tapped into — highlighted + scrolled to on the Jobs tab.
   const [focusJobId, setFocusJobId] = useState<number | null>(null);
+  // Optimistic read overlay for the notification feed — the server is the
+  // source of truth; this only flips the current view until the next refetch.
+  const [readOverlay, setReadOverlay] = useState<Set<string>>(new Set());
 
   // Profile form state
   const [profileForm, setProfileForm] = useState<ProProfileForm | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [s, j, r, n, p] = await Promise.all([
-        api<ProStats>("/providers/me/stats"),
-        api<ProJob[]>("/providers/me/bookings"),
-        api<ProReview[]>("/providers/me/reviews"),
-        api<ProNotification[]>("/providers/me/notifications"),
-        api<ProPayouts>("/providers/me/payouts"),
-      ]);
-      setStats(s);
-      setJobs(j);
-      setReviews(r);
-      setNotifications(n);
-      setPayouts(p);
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Five parallel fetches (one per panel endpoint); `load` re-arms them all
+  // after any mutation.
+  const s = useFetch<ProStats>("/providers/me/stats");
+  const j = useFetch<ProJob[]>("/providers/me/bookings");
+  const r = useFetch<ProReview[]>("/providers/me/reviews");
+  const n = useFetch<ProNotification[]>("/providers/me/notifications");
+  const p = useFetch<ProPayouts>("/providers/me/payouts");
+  const stats = s.data;
+  const jobs = j.data ?? [];
+  const reviews = r.data ?? [];
+  const notifications = n.data ?? [];
+  const payouts = p.data ?? { payouts: [], pendingAmount: 0 };
+  const loading = s.loading || j.loading || r.loading || n.loading || p.loading;
+  const error = s.error || j.error || r.error || n.error || p.error;
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const load = () => {
+    s.refetch();
+    j.refetch();
+    r.refetch();
+    n.refetch();
+    p.refetch();
+  };
+
+  const isRead = (x: ProNotification) => x.read || readOverlay.has(x.id);
+  const displayedNotifications = notifications.map((x) => ({ ...x, read: isRead(x) }));
 
   // Opening the Notifications tab marks everything currently in the feed as read
   // on the server — persisted, so the badge stays cleared across refreshes.
   useEffect(() => {
     if (tab !== "notifications") return;
+    const ids = notifications.map((x) => x.id);
+    if (ids.length === 0) return;
     api("/providers/me/notifications/read", { method: "POST" }).catch(() => {});
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setReadOverlay((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
   // Tap a notification → jump to that job's card on the Jobs tab.
   const openJob = (n: ProNotification) => {
     api("/providers/me/notifications/read", { method: "POST" }).catch(() => {});
-    setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+    setReadOverlay((prev) => new Set(prev).add(n.id));
     setFocusJobId(n.booking_id);
     setTab("jobs");
   };
@@ -207,7 +210,7 @@ export default function ProDashboard() {
   }
 
   const { profile } = stats;
-  const unread = notifications.filter((n) => !n.read).length;
+  const unread = displayedNotifications.filter((x) => !x.read).length;
   const activeJobs = jobs.filter((j) => j.status === "confirmed" || j.status === "in_progress");
   const nextJob = [...jobs]
     .filter((j) => j.status === "confirmed" || j.status === "in_progress")
@@ -325,7 +328,7 @@ export default function ProDashboard() {
             <ProOverview
               stats={stats}
               jobs={jobs}
-              notifications={notifications}
+              notifications={displayedNotifications}
               activeJobs={activeJobs}
               nextJob={nextJob}
               onGoJobs={() => setTab("jobs")}
@@ -348,7 +351,9 @@ export default function ProDashboard() {
             <ProEarnings stats={stats} payouts={payouts} busyId={busyId} onRequest={requestPayout} />
           ) : null}
           {tab === "reviews" ? <ProReviews reviews={reviews} rating={Number(profile.rating)} /> : null}
-          {tab === "notifications" ? <ProNotifications notifications={notifications} onOpen={openJob} /> : null}
+          {tab === "notifications" ? (
+            <ProNotifications notifications={displayedNotifications} onOpen={openJob} />
+          ) : null}
           {tab === "profile" ? (
             <ProProfile
               form={profileForm}

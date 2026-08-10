@@ -1,15 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  BadgeCheck,
-  Check,
-  ChevronRight,
-  Clock,
-  ShieldCheck,
-  Sparkles,
-  Star,
-} from "lucide-react";
+import { ArrowLeft, BadgeCheck, Check, ChevronRight, Clock, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { api } from "../lib/api";
 import { track } from "../lib/analytics";
 import type { LatLng, ServiceDetail as ServiceDetailType } from "../lib/types";

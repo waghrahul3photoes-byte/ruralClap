@@ -126,65 +126,64 @@ export default function AdminLocations({
         }
       >
         <tbody className="divide-y divide-brand-900/5">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
-                  No localities match this search.
+          {filtered.length === 0 ? (
+            <tr>
+              <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
+                No localities match this search.
+              </td>
+            </tr>
+          ) : (
+            slice(filtered).map((l) => (
+              <tr key={l.id} className={`transition-colors ${l.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                      <MapPin className="h-4 w-4" />
+                    </span>
+                    <p
+                      className={`font-semibold ${l.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
+                    >
+                      {l.name}
+                    </p>
+                  </div>
+                </td>
+                <td className="px-4 py-3">
+                  {l.pincode ? (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600">
+                      {l.pincode}
+                    </span>
+                  ) : (
+                    <span className="text-slate-300">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-center text-slate-600">{l.sort_order}</td>
+                <td className="px-4 py-3">
+                  {l.active ? (
+                    <Badge className="bg-emerald-100 text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" /> Live
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-slate-200 text-slate-500">Deactivated</Badge>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => editor.openEdit(l)}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" loading={busyId === l.id} onClick={() => setActiveTarget(l)}>
+                      {l.active ? "Deactivate" : "Activate"}
+                    </Button>
+                  </div>
                 </td>
               </tr>
-            ) : (
-              slice(filtered).map((l) => (
-                <tr key={l.id} className={`transition-colors ${l.active ? "hover:bg-brand-50/50" : "bg-slate-50/60"}`}>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                        <MapPin className="h-4 w-4" />
-                      </span>
-                      <p
-                        className={`font-semibold ${l.active ? "text-brand-950" : "text-slate-400 line-through decoration-slate-300"}`}
-                      >
-                        {l.name}
-                      </p>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {l.pincode ? (
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600">
-                        {l.pincode}
-                      </span>
-                    ) : (
-                      <span className="text-slate-300">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center text-slate-600">{l.sort_order}</td>
-                  <td className="px-4 py-3">
-                    {l.active ? (
-                      <Badge className="bg-emerald-100 text-emerald-700">
-                        <CheckCircle2 className="h-3 w-3" /> Live
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-slate-200 text-slate-500">Deactivated</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => editor.openEdit(l)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
-                      <Button size="sm" variant="ghost" loading={busyId === l.id} onClick={() => setActiveTarget(l)}>
-                        {l.active ? "Deactivate" : "Activate"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        footer={
-          filtered.length > 0 ? (
-            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-          ) : null
-        }
+            ))
+          )}
+        </tbody>
+        footer=
+        {filtered.length > 0 ? (
+          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+        ) : null}
       </TableShell>
 
       {/* Add / edit modal */}

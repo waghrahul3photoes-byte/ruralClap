@@ -34,10 +34,7 @@ export default function ProReviews({ reviews, rating }: { reviews: ProReview[]; 
               <span className="w-3 font-bold text-slate-500">{c.stars}</span>
               <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-900/8">
-                <div
-                  className="h-full rounded-full bg-amber-400"
-                  style={{ width: `${(c.count / maxCount) * 100}%` }}
-                />
+                <div className="h-full rounded-full bg-amber-400" style={{ width: `${(c.count / maxCount) * 100}%` }} />
               </div>
               <span className="w-4 text-right text-slate-400">{c.count}</span>
             </div>

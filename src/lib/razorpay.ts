@@ -91,9 +91,11 @@ export async function payBookingOnline(opts: {
     modal: { ondismiss: () => opts.onNotPaid() },
   };
 
-  const ctor = (window as unknown as {
-    Razorpay: new (o: RazorpayOptions) => { on: (e: string, cb: () => void) => void; open: () => void };
-  }).Razorpay;
+  const ctor = (
+    window as unknown as {
+      Razorpay: new (o: RazorpayOptions) => { on: (e: string, cb: () => void) => void; open: () => void };
+    }
+  ).Razorpay;
   const rzp = new ctor(options);
   rzp.on("payment.failed", () => opts.onNotPaid());
   rzp.open();
