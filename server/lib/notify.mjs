@@ -6,6 +6,7 @@
 // Knock workflow whose key matches the event name, e.g. "booking-confirmed":
 //   booking-confirmed  → customer, right after a booking is created
 //   new-job-assigned   → professional, when a booking is assigned to them
+//   slot-reminder      → customer, ~24h before the slot (no-show prevention)
 //   arrival-otp        → customer, when the pro starts the visit (6-digit code
 //                        to confirm arrival — the code rides in the message
 //                        data for the SMS template and is deliberately never
@@ -151,6 +152,15 @@ function messageFor(event, data) {
         title: `New job · ${data.booking_code ?? ""}`,
         body: `${data.service ?? "Service"}${data.address ? ` at ${data.address}` : ""}${when ? ` on ${when}` : ""}.`,
         link: "/dashboard",
+      };
+    case "slot-reminder":
+      return {
+        title: `Reminder · ${data.service ?? "Your service"}${when ? ` · ${when}` : ""}`,
+        body:
+          data.reminder === "2h"
+            ? `${data.provider ?? "Your professional"} arrives in about 2 hours — ${data.address ?? "your address"}.`
+            : `${data.provider ?? "Your professional"} will call before arriving at ${data.address ?? "your address"}.`,
+        link: "/bookings",
       };
     case "arrival-otp":
       return {

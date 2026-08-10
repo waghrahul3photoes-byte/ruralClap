@@ -305,3 +305,10 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_expires_at TIMESTAMPTZ
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_attempts INT NOT NULL DEFAULT 0;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_resends INT NOT NULL DEFAULT 0;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_verified_at TIMESTAMPTZ;
+
+-- Slot-reminder dedupe: which reminder offsets (e.g. '24h') were already sent
+-- for a confirmed booking. Appended atomically by the reminder sweep, so a
+-- racing sweep can never double-send.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS reminders_sent TEXT[] NOT NULL DEFAULT '{}';
+-- The recurring reminder sweep scans on status first.
+CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);

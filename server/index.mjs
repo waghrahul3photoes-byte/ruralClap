@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer as createViteServer } from "vite";
 import { api } from "./api.mjs";
 import { ensureDb, pool } from "./db.mjs";
+import { startReminderLoop } from "./lib/reminders.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -88,6 +89,11 @@ async function main() {
     if (vite) await vite.close();
     process.exit(1);
   }
+
+  // Slot reminders (~24h before the slot): periodic, idempotent sweep. Only
+  // the real server starts it — tests import createApp() and never run main(),
+  // so the loop can't touch throwaway test databases.
+  startReminderLoop();
 
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`[ruralclap] ${isProd ? "production" : "dev"} server listening on http://0.0.0.0:${PORT}`);
