@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, ImagePlus, Images, Trash2, UserRound } from "lucide-react";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { Button, ConfirmDialog, EmptyState, Field, Input, Textarea } from "../../components/ui";
 import { useToast } from "../../components/Toast";
 import { api } from "../../lib/api";
+import { useFetch } from "../../lib/useFetch";
 import type { ProviderPhoto } from "../../lib/types";
 import { PHOTO_KINDS, photoUrl, readFileAsDataUrl, uploadPhoto } from "../../lib/photos";
 import type { PhotoKind } from "../../lib/photos";
@@ -151,7 +152,7 @@ const KIND_LABELS: Record<PhotoKind, string> = {
 
 function WorkGallery() {
   const { notify } = useToast();
-  const [photos, setPhotos] = useState<ProviderPhoto[] | null>(null);
+  const { data, error, refetch: reload } = useFetch<ProviderPhoto[]>("/providers/me/photos");
   const [pickerKind, setPickerKind] = useState<PhotoKind | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -159,18 +160,8 @@ function WorkGallery() {
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    api<ProviderPhoto[]>("/providers/me/photos")
-      .then(setPhotos)
-      .catch((e) => {
-        console.error("work gallery:", e);
-        setPhotos([]);
-      });
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // A failed load shows an empty gallery instead of a stuck loading state.
+  const photos = data ?? (error ? [] : null);
 
   const pickPhoto = async (kind: PhotoKind) => {
     if (!fileRef.current) return;
@@ -204,7 +195,7 @@ function WorkGallery() {
       await uploadPhoto(blob, pickerKind);
       setCropSrc(null);
       setPickerKind(null);
-      load();
+      reload();
       notify(`${KIND_LABELS[pickerKind]} photo added — customers can see your work.`, "success");
     } catch (err) {
       notify((err as Error).message);
@@ -219,7 +210,7 @@ function WorkGallery() {
     try {
       await api(`/providers/me/photos/${confirmId}`, { method: "DELETE" });
       setConfirmId(null);
-      load();
+      reload();
       notify("Photo removed.", "success");
     } catch (err) {
       notify((err as Error).message);

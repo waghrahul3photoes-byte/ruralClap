@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { useFetch } from "../lib/useFetch";
 import type { Category, Service } from "../lib/types";
 import { Hero } from "../components/landing/Hero";
 import { CategoriesSection } from "../components/landing/CategoriesSection";
@@ -12,39 +12,25 @@ import { ProCta } from "../components/landing/ProCta";
 /* Landing page — fetches the catalog/meta once, then composes the sections in
  * src/components/landing. Each section owns its own markup and interactions. */
 export default function Landing() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [popular, setPopular] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: categories, loading: catsLoading } = useFetch<Category[]>("/categories");
+  const { data: popular, loading: popsLoading } = useFetch<Service[]>("/services?popular=1");
+  const { data: meta } = useFetch<{ localities: string[] }>("/meta");
   const [locCount, setLocCount] = useState(12);
 
+  // Live locality count from the admin-managed coverage list (fallback 12).
   useEffect(() => {
-    (async () => {
-      try {
-        const [cats, pops] = await Promise.all([api<Category[]>("/categories"), api<Service[]>("/services?popular=1")]);
-        setCategories(cats);
-        setPopular(pops);
-      } catch {
-        // surface nothing; page still renders shell
-      } finally {
-        setLoading(false);
-      }
-      // Live locality count from the admin-managed coverage list.
-      try {
-        const meta = await api<{ localities: string[] }>("/meta");
-        if (Array.isArray(meta.localities) && meta.localities.length > 0) {
-          setLocCount(meta.localities.length);
-        }
-      } catch {
-        /* keep the fallback count */
-      }
-    })();
-  }, []);
+    if (meta && Array.isArray(meta.localities) && meta.localities.length > 0) {
+      setLocCount(meta.localities.length);
+    }
+  }, [meta]);
+
+  const loading = catsLoading || popsLoading;
 
   return (
     <div>
       <Hero />
-      <CategoriesSection categories={categories} loading={loading} />
-      <PopularServices popular={popular} loading={loading} />
+      <CategoriesSection categories={categories ?? []} loading={loading} />
+      <PopularServices popular={popular ?? []} loading={loading} />
       <HowItWorks />
       <TrustSection />
       <CoverageSection locCount={locCount} />

@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, Check, ChevronRight, Clock, ShieldCheck, Sparkles, Star } from "lucide-react";
-import { api } from "../lib/api";
 import { track } from "../lib/analytics";
+import { useFetch } from "../lib/useFetch";
 import type { LatLng, ServiceDetail as ServiceDetailType } from "../lib/types";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../lib/constants";
 import { formatINR } from "../lib/utils";
@@ -23,26 +23,17 @@ const INCLUDED = [
 
 export default function ServiceDetail() {
   const { slug } = useParams<{ slug: string }>();
-  const [data, setData] = useState<ServiceDetailType | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const localities = useLocalities();
   const [locality, setLocality] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
 
+  const { data, error } = useFetch<ServiceDetailType>(`/services/${slug}`);
+
   // Bulk coverage check — badges each pro once a locality or pin is chosen.
   const providerIds = data ? data.providers.map((p) => p.id) : [];
   const { results: coverage, checking, error: checkError } = useCoverageCheck(providerIds, locality, pin);
-
-  useEffect(() => {
-    if (!slug) return;
-    setData(null);
-    setError(null);
-    api<ServiceDetailType>(`/services/${slug}`)
-      .then(setData)
-      .catch((e) => setError(e.message));
-  }, [slug]);
 
   // Promo code: auto-validated against the starting price as the customer
   // types. The booking page re-validates server-side at confirm — this is a
