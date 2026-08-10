@@ -94,7 +94,13 @@ export function EditorDialog({
   maxWidth?: string;
 }) {
   return (
-    <Modal open onClose={onClose} title={<h3 className="text-lg font-extrabold text-brand-950">{title}</h3>} footer={footer} maxWidth={maxWidth}>
+    <Modal
+      open
+      onClose={onClose}
+      title={<h3 className="text-lg font-extrabold text-brand-950">{title}</h3>}
+      footer={footer}
+      maxWidth={maxWidth}
+    >
       {children}
     </Modal>
   );

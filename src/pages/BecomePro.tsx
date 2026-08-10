@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, CheckCircle2, GraduationCap, IndianRupee, Search, ShieldCheck, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import type { Service } from "../lib/types";
+import { useFetch } from "../lib/useFetch";
 import { formatINR } from "../lib/utils";
 import { Button, Field, Input, Select, Textarea } from "../components/ui";
 
@@ -29,7 +30,8 @@ const PERKS = [
 ];
 
 export default function BecomePro() {
-  const [catalog, setCatalog] = useState<Service[]>([]);
+  const { data: catalog, loading: catalogLoading } = useFetch<Service[]>("/services");
+  const catalogList = catalog ?? [];
   const [selected, setSelected] = useState<number[]>([]);
   const [q, setQ] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", locality: "", experience: "1", bio: "" });
@@ -37,16 +39,10 @@ export default function BecomePro() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  useEffect(() => {
-    api<Service[]>("/services")
-      .then(setCatalog)
-      .catch((e) => console.error("Failed to load the service catalog:", e));
-  }, []);
-
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const query = q.trim().toLowerCase();
-  const filtered = catalog.filter(
+  const filtered = catalogList.filter(
     (s) => !query || `${s.name} ${s.name_marathi ?? ""} ${s.category_name}`.toLowerCase().includes(query)
   );
   const grouped = (() => {
@@ -185,7 +181,9 @@ export default function BecomePro() {
                   className="w-full pl-9"
                 />
               </div>
-              {catalog.length === 0 ? (
+              {catalogLoading ? (
+                <p className="mt-2 rounded-xl bg-brand-50 p-3 text-xs text-slate-500">Loading services…</p>
+              ) : catalogList.length === 0 ? (
                 <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-700">
                   Couldn't load the service catalog — try refreshing the page. You can also submit and pick services
                   later from your pro panel.

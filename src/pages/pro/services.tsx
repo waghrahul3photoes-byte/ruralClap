@@ -84,7 +84,12 @@ export default function ProServices({ serviceIds, onSaved }: { serviceIds: numbe
 
       <div className="relative mt-4">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search services…" className="w-full pl-9 sm:max-w-sm" />
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search services…"
+          className="w-full pl-9 sm:max-w-sm"
+        />
       </div>
 
       {grouped.length === 0 ? (
@@ -105,9 +110,7 @@ export default function ProServices({ serviceIds, onSaved }: { serviceIds: numbe
                       onClick={() => toggle(s.id)}
                       aria-pressed={on}
                       className={`flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-all ${
-                        on
-                          ? "border-brand-600 bg-brand-50"
-                          : "border-brand-900/10 bg-white hover:border-brand-400"
+                        on ? "border-brand-600 bg-brand-50" : "border-brand-900/10 bg-white hover:border-brand-400"
                       }`}
                     >
                       <span
@@ -133,8 +136,8 @@ export default function ProServices({ serviceIds, onSaved }: { serviceIds: numbe
       )}
 
       <p className="mt-6 rounded-xl bg-brand-50 px-3 py-2.5 text-[11px] leading-relaxed text-brand-800">
-        Auto-match prefers professionals who offer the booked service and are available on the slot date.
-        Existing bookings are never affected when you change your services.
+        Auto-match prefers professionals who offer the booked service and are available on the slot date. Existing
+        bookings are never affected when you change your services.
       </p>
     </div>
   );

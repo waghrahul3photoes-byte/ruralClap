@@ -104,143 +104,142 @@ export default function AdminProviders({
         }
       >
         <tbody className="divide-y divide-brand-900/5">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
-                  No professionals match this filter.
-                </td>
-              </tr>
-            ) : (
-              slice(filtered).map((p) => {
-                const isHeld = p.status === "suspended";
-                const pendingPro = !p.verified;
-                return (
-                  <tr key={p.id} className={`transition-colors ${isHeld ? "bg-rose-50/60" : "hover:bg-brand-50/50"}`}>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
+          {filtered.length === 0 ? (
+            <tr>
+              <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
+                No professionals match this filter.
+              </td>
+            </tr>
+          ) : (
+            slice(filtered).map((p) => {
+              const isHeld = p.status === "suspended";
+              const pendingPro = !p.verified;
+              return (
+                <tr key={p.id} className={`transition-colors ${isHeld ? "bg-rose-50/60" : "hover:bg-brand-50/50"}`}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 text-xs font-extrabold text-white ${
+                          isHeld ? "opacity-70" : ""
+                        }`}
+                      >
+                        {initials(p.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-brand-950">{p.name}</p>
+                          {p.verified ? (
+                            <Badge className="bg-emerald-100 text-emerald-700">
+                              <BadgeCheck className="h-3 w-3" /> Verified
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-amber-100 text-amber-700">Pending</Badge>
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {p.phone ?? "—"}
+                          {p.locality ? ` · ${p.locality}` : ""}
+                          {p.experience_years ? ` · ${p.experience_years} yrs exp` : ""}
+                          {p.service_areas && p.service_areas.length > 0
+                            ? ` · serves ${p.service_areas.length} area${p.service_areas.length === 1 ? "" : "s"}`
+                            : " · coverage not set"}
+                        </p>
+                        {p.user_email ? <p className="truncate text-[11px] text-slate-400">{p.user_email}</p> : null}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="max-w-[220px] px-4 py-3">
+                    {p.category_names && p.category_names.length > 0 ? (
+                      <p className="line-clamp-2 text-xs text-slate-600">{p.category_names.join(", ")}</p>
+                    ) : (
+                      <p className="text-xs text-slate-400">{p.service_ids.length} categories</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="font-semibold text-amber-600">{fmtRating(p.rating)}</span>
+                    <span className="text-xs text-slate-400"> ({p.reviews_count})</span>
+                  </td>
+                  <td className="px-4 py-3 text-right text-slate-600">{p.total_jobs ?? 0}</td>
+                  <td className="px-4 py-3 text-right font-bold text-brand-800">{formatINR(p.earned ?? 0)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-center">
+                      <div className="relative">
+                        {p.latest_photo_id ? (
+                          <img
+                            src={photoUrl(p.id, p.latest_photo_id)}
+                            alt={`${p.name} work photo`}
+                            loading="lazy"
+                            className="h-10 w-10 rounded-lg object-cover ring-1 ring-brand-900/10"
+                          />
+                        ) : (
+                          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-900/5 text-slate-300">
+                            <Camera className="h-4 w-4" />
+                          </span>
+                        )}
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 text-xs font-extrabold text-white ${
-                            isHeld ? "opacity-70" : ""
+                          className={`absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white ${
+                            (p.photo_count ?? 0) > 0 ? "bg-brand-800" : "bg-slate-300"
                           }`}
                         >
-                          {initials(p.name)}
+                          {p.photo_count ?? 0}
                         </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold text-brand-950">{p.name}</p>
-                            {p.verified ? (
-                              <Badge className="bg-emerald-100 text-emerald-700">
-                                <BadgeCheck className="h-3 w-3" /> Verified
-                              </Badge>
-                            ) : (
-                              <Badge className="bg-amber-100 text-amber-700">Pending</Badge>
-                            )}
-                          </div>
-                          <p className="mt-0.5 truncate text-xs text-slate-500">
-                            {p.phone ?? "—"}
-                            {p.locality ? ` · ${p.locality}` : ""}
-                            {p.experience_years ? ` · ${p.experience_years} yrs exp` : ""}
-                            {p.service_areas && p.service_areas.length > 0
-                              ? ` · serves ${p.service_areas.length} area${p.service_areas.length === 1 ? "" : "s"}`
-                              : " · coverage not set"}
-                          </p>
-                          {p.user_email ? <p className="truncate text-[11px] text-slate-400">{p.user_email}</p> : null}
-                        </div>
                       </div>
-                    </td>
-                    <td className="max-w-[220px] px-4 py-3">
-                      {p.category_names && p.category_names.length > 0 ? (
-                        <p className="line-clamp-2 text-xs text-slate-600">{p.category_names.join(", ")}</p>
-                      ) : (
-                        <p className="text-xs text-slate-400">{p.service_ids.length} categories</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-amber-600">{fmtRating(p.rating)}</span>
-                      <span className="text-xs text-slate-400"> ({p.reviews_count})</span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-600">{p.total_jobs ?? 0}</td>
-                    <td className="px-4 py-3 text-right font-bold text-brand-800">{formatINR(p.earned ?? 0)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-center">
-                        <div className="relative">
-                          {p.latest_photo_id ? (
-                            <img
-                              src={photoUrl(p.id, p.latest_photo_id)}
-                              alt={`${p.name} work photo`}
-                              loading="lazy"
-                              className="h-10 w-10 rounded-lg object-cover ring-1 ring-brand-900/10"
-                            />
-                          ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-900/5 text-slate-300">
-                              <Camera className="h-4 w-4" />
-                            </span>
-                          )}
-                          <span
-                            className={`absolute -bottom-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white ${
-                              (p.photo_count ?? 0) > 0 ? "bg-brand-800" : "bg-slate-300"
-                            }`}
-                          >
-                            {p.photo_count ?? 0}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {isHeld ? (
-                        <Badge className="bg-rose-100 text-rose-700">
-                          <PauseCircle className="h-3 w-3" /> On hold
-                        </Badge>
-                      ) : p.verified ? (
-                        <Badge className="bg-emerald-100 text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" /> Active
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-amber-100 text-amber-700">Awaiting review</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1.5">
-                        {pendingPro ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              loading={busyId === p.id}
-                              onClick={() => onVerify(p, false)}
-                            >
-                              Reject
-                            </Button>
-                            <Button size="sm" loading={busyId === p.id} onClick={() => onVerify(p, true)}>
-                              <BadgeCheck className="h-4 w-4" /> Approve
-                            </Button>
-                          </>
-                        ) : isHeld ? (
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    {isHeld ? (
+                      <Badge className="bg-rose-100 text-rose-700">
+                        <PauseCircle className="h-3 w-3" /> On hold
+                      </Badge>
+                    ) : p.verified ? (
+                      <Badge className="bg-emerald-100 text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" /> Active
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-amber-100 text-amber-700">Awaiting review</Badge>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1.5">
+                      {pendingPro ? (
+                        <>
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="ghost"
                             loading={busyId === p.id}
-                            onClick={() => onHold(p, "active")}
+                            onClick={() => onVerify(p, false)}
                           >
-                            <PlayCircle className="h-4 w-4" /> Release
+                            Reject
                           </Button>
-                        ) : (
-                          <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => setHoldTarget(p)}>
-                            <PauseCircle className="h-4 w-4" /> Hold
+                          <Button size="sm" loading={busyId === p.id} onClick={() => onVerify(p, true)}>
+                            <BadgeCheck className="h-4 w-4" /> Approve
                           </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        footer={
-          filtered.length > 0 ? (
-            <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
-          ) : null
-        }
+                        </>
+                      ) : isHeld ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busyId === p.id}
+                          onClick={() => onHold(p, "active")}
+                        >
+                          <PlayCircle className="h-4 w-4" /> Release
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="ghost" loading={busyId === p.id} onClick={() => setHoldTarget(p)}>
+                          <PauseCircle className="h-4 w-4" /> Hold
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+        footer=
+        {filtered.length > 0 ? (
+          <Pagination page={page} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={go} />
+        ) : null}
       </TableShell>
       <p className="mt-2 text-[11px] text-slate-400">
         Holding a professional pauses new job assignments and their job/payout actions — existing bookings stay

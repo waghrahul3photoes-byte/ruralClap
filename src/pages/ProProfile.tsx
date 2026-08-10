@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useFetch } from "../lib/useFetch";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -12,7 +13,6 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { api } from "../lib/api";
 import type { ProviderPhoto, ProviderService, PublicProviderProfile } from "../lib/types";
 import { photoUrl } from "../lib/photos";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "../lib/constants";
@@ -30,9 +30,6 @@ const KIND_LABEL: Record<string, string> = { before: "Before", after: "After" };
 export default function ProProfile() {
   const { id } = useParams<{ id: string }>();
   const pid = Number(id);
-  const [profile, setProfile] = useState<PublicProviderProfile | null>(null);
-  const [photos, setPhotos] = useState<ProviderPhoto[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<ProviderPhoto | null>(null);
 
   // "Serves your area" verdict — reuses the bulk coverage-check endpoint.
@@ -40,26 +37,11 @@ export default function ProProfile() {
   const [locality, setLocality] = useState("");
   const [pin, setPin] = useState<LatLng | null>(null);
 
-  useEffect(() => {
-    if (!Number.isInteger(pid) || pid <= 0) {
-      setError("Invalid professional.");
-      return;
-    }
-    let alive = true;
-    setProfile(null);
-    setPhotos([]);
-    setError(null);
-    Promise.all([api<PublicProviderProfile>(`/providers/${pid}`), api<ProviderPhoto[]>(`/providers/${pid}/photos`)])
-      .then(([p, ph]) => {
-        if (!alive) return;
-        setProfile(p);
-        setPhotos(ph);
-      })
-      .catch((e) => alive && setError(e.message));
-    return () => {
-      alive = false;
-    };
-  }, [pid]);
+  // Both fetches are keyed by the :id param — useFetch refetches when it changes
+  // (an invalid id 400s server-side with "Invalid professional.").
+  const { data: profile, loading, error } = useFetch<PublicProviderProfile>(`/providers/${pid}`);
+  const { data: photos } = useFetch<ProviderPhoto[]>(`/providers/${pid}/photos`);
+  const photosList = photos ?? [];
 
   // Coverage verdict for this pro once the customer sets a locality or pin.
   const { results: coverage } = useCoverageCheck(profile ? [profile.id] : [], locality, pin);
@@ -84,13 +66,13 @@ export default function ProProfile() {
     );
   }
 
-  if (!profile) return <Spinner className="py-28" />;
+  if (loading || !profile) return <Spinner className="py-28" />;
 
   // Photo ids are monotonic, so the highest id is the latest upload.
-  const latest = [...photos].sort((a, b) => b.id - a.id)[0];
+  const latest = [...photosList].sort((a, b) => b.id - a.id)[0];
   const g = AVATAR_GRADIENTS[profile.id % AVATAR_GRADIENTS.length];
-  const beforeCount = photos.filter((p) => p.kind === "before").length;
-  const afterCount = photos.filter((p) => p.kind === "after").length;
+  const beforeCount = photosList.filter((p) => p.kind === "before").length;
+  const afterCount = photosList.filter((p) => p.kind === "after").length;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
@@ -252,19 +234,19 @@ export default function ProProfile() {
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-950">
             <Images className="h-5 w-5 text-brand-700" /> Work gallery
           </h2>
-          {photos.length > 0 ? (
+          {photosList.length > 0 ? (
             <span className="rounded-full bg-brand-900/5 px-2 py-0.5 text-xs font-bold text-slate-500">
               {beforeCount} before · {afterCount} after
             </span>
           ) : null}
         </div>
-        {photos.length === 0 ? (
+        {photosList.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-brand-900/15 bg-white/60 px-5 py-10 text-center text-sm text-slate-500">
             {profile.name} hasn't uploaded any work photos yet — check back soon.
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {photos.map((p) => (
+            {photosList.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setLightbox(p)}

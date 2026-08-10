@@ -49,51 +49,50 @@ export default function AdminPayouts({
           }
         >
           <tbody className="divide-y divide-brand-900/5">
-              {slice(payouts).map((p) => (
-                <tr key={p.id} className="transition-colors hover:bg-brand-50/50">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-brand-950">{p.provider_name}</p>
-                    <p className="text-[11px] text-slate-400">
-                      {p.provider_locality ?? "Nashik"}
-                      {p.provider_phone ? ` · ${p.provider_phone}` : ""}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{timeAgo(p.created_at)}</td>
-                  <td className="px-4 py-3 text-right font-extrabold text-brand-800">{formatINR(p.amount)}</td>
-                  <td className="px-4 py-3">
-                    <ProPayoutBadge status={p.status} />
-                    {p.admin_note ? <p className="mt-1 text-[11px] text-slate-400">{p.admin_note}</p> : null}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      {p.status === "requested" ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            loading={busyId === p.id}
-                            onClick={() => onStatus(p, "rejected")}
-                          >
-                            Reject
-                          </Button>
-                          <Button size="sm" loading={busyId === p.id} onClick={() => onStatus(p, "approved")}>
-                            Approve
-                          </Button>
-                        </>
-                      ) : null}
-                      {p.status === "approved" ? (
-                        <Button size="sm" loading={busyId === p.id} onClick={() => onStatus(p, "paid")}>
-                          <CheckCircle2 className="h-4 w-4" /> Mark paid
+            {slice(payouts).map((p) => (
+              <tr key={p.id} className="transition-colors hover:bg-brand-50/50">
+                <td className="px-4 py-3">
+                  <p className="font-semibold text-brand-950">{p.provider_name}</p>
+                  <p className="text-[11px] text-slate-400">
+                    {p.provider_locality ?? "Nashik"}
+                    {p.provider_phone ? ` · ${p.provider_phone}` : ""}
+                  </p>
+                </td>
+                <td className="px-4 py-3 text-slate-600">{timeAgo(p.created_at)}</td>
+                <td className="px-4 py-3 text-right font-extrabold text-brand-800">{formatINR(p.amount)}</td>
+                <td className="px-4 py-3">
+                  <ProPayoutBadge status={p.status} />
+                  {p.admin_note ? <p className="mt-1 text-[11px] text-slate-400">{p.admin_note}</p> : null}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-1.5">
+                    {p.status === "requested" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={busyId === p.id}
+                          onClick={() => onStatus(p, "rejected")}
+                        >
+                          Reject
                         </Button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          footer={
-            <Pagination page={page} pageCount={pageCount} total={payouts.length} pageSize={PAGE_SIZE} onPage={go} />
-          }
+                        <Button size="sm" loading={busyId === p.id} onClick={() => onStatus(p, "approved")}>
+                          Approve
+                        </Button>
+                      </>
+                    ) : null}
+                    {p.status === "approved" ? (
+                      <Button size="sm" loading={busyId === p.id} onClick={() => onStatus(p, "paid")}>
+                        <CheckCircle2 className="h-4 w-4" /> Mark paid
+                      </Button>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          footer=
+          {<Pagination page={page} pageCount={pageCount} total={payouts.length} pageSize={PAGE_SIZE} onPage={go} />}
         </TableShell>
       )}
     </div>

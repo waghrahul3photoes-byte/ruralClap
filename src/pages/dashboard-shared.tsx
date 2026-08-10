@@ -48,9 +48,7 @@ export function PageHeader({
         <h1 className="text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">{title}</h1>
         <p className="mt-2 text-sm text-slate-600">{desc}</p>
       </div>
-      {badge ? (
-        <Badge className="border border-amber-200 bg-amber-100 text-amber-800">{badge}</Badge>
-      ) : null}
+      {badge ? <Badge className="border border-amber-200 bg-amber-100 text-amber-800">{badge}</Badge> : null}
     </div>
   );
 }
@@ -153,7 +151,11 @@ export function Pagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-900/5 px-4 py-3">
       <p className="text-xs text-slate-500">
-        Showing <span className="font-bold text-slate-700">{from}–{to}</span> of {total}
+        Showing{" "}
+        <span className="font-bold text-slate-700">
+          {from}–{to}
+        </span>{" "}
+        of {total}
       </p>
       <div className="flex items-center gap-1">
         <button className={btn} onClick={() => onPage(page - 1)} disabled={page <= 1}>
@@ -161,7 +163,9 @@ export function Pagination({
         </button>
         {pageWindow(page, pageCount).map((p, i) =>
           p === "…" ? (
-            <span key={`e${i}`} className="px-1 text-xs font-bold text-slate-400">…</span>
+            <span key={`e${i}`} className="px-1 text-xs font-bold text-slate-400">
+              …
+            </span>
           ) : (
             <button
               key={p}

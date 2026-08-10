@@ -52,20 +52,21 @@ export default function Auth() {
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-amber-400">
               <Clapperboard className="h-6 w-6" />
             </span>
-            <h2 className="mt-6 text-2xl font-extrabold leading-tight">
-              Book trusted home services in Nashik
-            </h2>
+            <h2 className="mt-6 text-2xl font-extrabold leading-tight">Book trusted home services in Nashik</h2>
             <ul className="mt-6 space-y-3 text-sm text-brand-100/90">
-              {["Verified & background-checked professionals", "Fixed transparent pricing in ₹", "30-day warranty on every service", "Pay by cash or UPI after the job"].map((t) => (
+              {[
+                "Verified & background-checked professionals",
+                "Fixed transparent pricing in ₹",
+                "30-day warranty on every service",
+                "Pay by cash or UPI after the job",
+              ].map((t) => (
                 <li key={t} className="flex items-start gap-2.5">
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" /> {t}
                 </li>
               ))}
             </ul>
           </div>
-          <p className="text-xs text-brand-200/70">
-            {BRAND} · Made with pride in Maharashtra
-          </p>
+          <p className="text-xs text-brand-200/70">{BRAND} · Made with pride in Maharashtra</p>
         </div>
 
         {/* Form panel */}
@@ -74,7 +75,10 @@ export default function Auth() {
             {(["login", "register"] as const).map((m) => (
               <button
                 key={m}
-                onClick={() => { setMode(m); setError(null); }}
+                onClick={() => {
+                  setMode(m);
+                  setError(null);
+                }}
                 className={`flex-1 rounded-lg py-2 text-sm font-bold transition-all ${
                   mode === m ? "bg-white text-brand-900 shadow-soft" : "text-slate-500 hover:text-brand-800"
                 }`}
@@ -100,20 +104,35 @@ export default function Auth() {
                   <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Deshmukh" />
                 </Field>
                 <Field label="Phone (optional)">
-                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" inputMode="tel" />
+                  <Input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="98765 43210"
+                    inputMode="tel"
+                  />
                 </Field>
               </>
             ) : null}
             <Field label="Email">
-              <Input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+              <Input
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
             </Field>
             <Field label="Password" hint={mode === "register" ? "Minimum 6 characters" : undefined}>
-              <Input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+              <Input
+                required
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
             </Field>
 
-            {error ? (
-              <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>
-            ) : null}
+            {error ? <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
             <Button type="submit" size="lg" className="w-full" loading={busy}>
               <KeyRound className="h-4 w-4" />

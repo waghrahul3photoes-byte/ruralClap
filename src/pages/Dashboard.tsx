@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CalendarCheck, CalendarClock, CheckCircle2, IndianRupee, Wrench } from "lucide-react";
-import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import type { Booking } from "../lib/types";
+import { useFetch } from "../lib/useFetch";
 import { formatINR, formatSlotDate, timeAgo } from "../lib/utils";
 import { Button, EmptyState, Spinner } from "../components/ui";
 import { PageHeader, StatCard, StatusBadge } from "./dashboard-shared";
@@ -14,18 +13,11 @@ import AdminDashboard from "./admin/AdminDashboard";
 
 function CustomerOverview() {
   const { user } = useAuth();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: bookings, loading } = useFetch<Booking[]>("/bookings");
+  const bookingsList = bookings ?? [];
 
-  useEffect(() => {
-    api<Booking[]>("/bookings")
-      .then(setBookings)
-      .catch((e) => console.error("Failed to load dashboard bookings:", e))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const active = bookings.filter((b) => b.status === "confirmed" || b.status === "in_progress");
-  const completed = bookings.filter((b) => b.status === "completed");
+  const active = bookingsList.filter((b) => b.status === "confirmed" || b.status === "in_progress");
+  const completed = bookingsList.filter((b) => b.status === "completed");
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -39,7 +31,7 @@ function CustomerOverview() {
         <StatCard
           icon={<CalendarCheck className="h-5 w-5" />}
           label="Total bookings"
-          value={String(bookings.length)}
+          value={String(bookingsList.length)}
           tint="bg-brand-100 text-brand-800"
         />
         <StatCard
@@ -73,7 +65,7 @@ function CustomerOverview() {
 
       {loading ? (
         <Spinner />
-      ) : bookings.length === 0 ? (
+      ) : bookingsList.length === 0 ? (
         <EmptyState
           icon={<CalendarCheck className="h-10 w-10" />}
           title="No bookings yet"
@@ -81,7 +73,7 @@ function CustomerOverview() {
         />
       ) : (
         <div className="mt-4 space-y-3">
-          {bookings.slice(0, 3).map((b) => (
+          {bookingsList.slice(0, 3).map((b) => (
             <Link
               key={b.id}
               to="/bookings"
@@ -104,10 +96,10 @@ function CustomerOverview() {
               </div>
             </Link>
           ))}
-          {bookings.length > 3 ? (
+          {bookingsList.length > 3 ? (
             <div className="flex justify-center">
               <Button to="/bookings" variant="outline" size="sm">
-                View all {bookings.length} bookings <ArrowRight className="h-4 w-4" />
+                View all {bookingsList.length} bookings <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           ) : null}

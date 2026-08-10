@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { api } from "../lib/api";
 import type { Category, Service } from "../lib/types";
+import { useFetch } from "../lib/useFetch";
 import ServiceCard from "../components/ServiceCard";
 import { EmptyState, Spinner } from "../components/ui";
 
@@ -11,28 +11,20 @@ export default function Services() {
   const activeCategory = params.get("category") || "";
   const query = params.get("q") || "";
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState(query);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const search = new URLSearchParams();
-        if (activeCategory) search.set("category", activeCategory);
-        if (query) search.set("q", query);
-        const [cats, svcs] = await Promise.all([
-          api<Category[]>("/categories"),
-          api<Service[]>(`/services?${search.toString()}`),
-        ]);
-        setCategories(cats);
-        setServices(svcs);
-      } finally {
-        setLoading(false);
-      }
-    })();
+  // Path is param-driven — useFetch refetches whenever the filters change.
+  const servicesPath = useMemo(() => {
+    const search = new URLSearchParams();
+    if (activeCategory) search.set("category", activeCategory);
+    if (query) search.set("q", query);
+    const q = search.toString();
+    return q ? `/services?${q}` : "/services";
   }, [activeCategory, query]);
+  const { data: services, loading } = useFetch<Service[]>(servicesPath);
+  const { data: categories } = useFetch<Category[]>("/categories");
+  const servicesList = services ?? [];
+  const categoriesList = categories ?? [];
 
   const apply = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -51,19 +43,18 @@ export default function Services() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 max-w-2xl">
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">
-          Nashik · All services
-        </p>
-        <h1 className="text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">
-          Book a home service
-        </h1>
+        <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Nashik · All services</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-brand-950 sm:text-4xl">Book a home service</h1>
         <p className="mt-2 text-sm text-slate-600">
           Fixed prices, verified professionals, 30-day warranty on every service.
         </p>
       </div>
 
       {/* Search */}
-      <form onSubmit={onSubmit} className="mb-6 flex max-w-xl items-center gap-2 rounded-2xl border border-brand-900/10 bg-white p-2 shadow-soft">
+      <form
+        onSubmit={onSubmit}
+        className="mb-6 flex max-w-xl items-center gap-2 rounded-2xl border border-brand-900/10 bg-white p-2 shadow-soft"
+      >
         <Search className="ml-2 h-5 w-5 shrink-0 text-brand-600" />
         <input
           value={searchInput}
@@ -91,7 +82,7 @@ export default function Services() {
         >
           All categories
         </button>
-        {categories.map((c) => (
+        {categoriesList.map((c) => (
           <button
             key={c.slug}
             onClick={() => apply({ category: c.slug, q: query })}
@@ -108,7 +99,7 @@ export default function Services() {
 
       {loading ? (
         <Spinner />
-      ) : services.length === 0 ? (
+      ) : servicesList.length === 0 ? (
         <EmptyState
           icon={<SlidersHorizontal className="h-10 w-10" />}
           title="No services found"
@@ -117,12 +108,14 @@ export default function Services() {
       ) : (
         <>
           <p className="mb-4 text-sm font-semibold text-slate-500">
-            {services.length} service{services.length > 1 ? "s" : ""}
-            {activeCategory ? ` in ${categories.find((c) => c.slug === activeCategory)?.name ?? activeCategory}` : ""}
+            {servicesList.length} service{servicesList.length > 1 ? "s" : ""}
+            {activeCategory
+              ? ` in ${categoriesList.find((c) => c.slug === activeCategory)?.name ?? activeCategory}`
+              : ""}
             {query ? ` for "${query}"` : ""}
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {services.map((s) => (
+            {servicesList.map((s) => (
               <ServiceCard key={s.id} service={s} />
             ))}
           </div>
