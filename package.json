@@ -11,7 +11,7 @@
     "db:setup": "node server/db-cli.mjs",
     "test": "node --test server/test/*.test.mjs",
     "typecheck": "tsc -b --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

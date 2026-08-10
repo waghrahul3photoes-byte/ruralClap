@@ -30,6 +30,29 @@ test("public catalog is served", async () => {
   assert.ok(Array.isArray(svcs.data) && svcs.data.length > 0, "services non-empty");
 });
 
+test("search finds services and professionals by keyword", async () => {
+  // Empty query → empty result, not an error.
+  const blank = await req("/search");
+  assert.equal(blank.status, 200, "search with no query is fine");
+  assert.deepEqual(blank.data, { services: [], providers: [] }, "no query → nothing");
+
+  // A known service keyword hits the catalog (name / Marathi / keywords / category).
+  const byService = await req("/search?q=ac");
+  assert.equal(byService.status, 200, "service search");
+  assert.ok(Array.isArray(byService.data.services) && byService.data.services.length > 0, "service results returned");
+  assert.ok(byService.data.services.some((s) => s.slug === "ac-service"), "AC service matched by keyword");
+
+  // A professional's name hits the provider directory.
+  const byPro = await req("/search?q=Rahul");
+  assert.equal(byPro.status, 200, "professional search");
+  assert.ok(byPro.data.providers.some((p) => p.name.includes("Rahul")), "Rahul matched by name");
+
+  // No matches → empty arrays.
+  const none = await req("/search?q=zzzz-no-such-thing");
+  assert.equal(none.status, 200);
+  assert.deepEqual(none.data, { services: [], providers: [] }, "no matches → empty");
+});
+
 test("register, login and wrong-password are handled", async () => {
   const email = `smoke_${Date.now()}@ruralclap.in`;
   const bad = await req("/auth/register", {

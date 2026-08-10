@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useState } from "react";
+import { useCallback, useImperativeHandle, useMemo, useState } from "react";
 import { AlertTriangle, Check, MapPin, Search } from "lucide-react";
 import type { GeoPolygon } from "../../lib/types";
 import { ringContainsPoint, zoneRingAround } from "./shared";
@@ -41,13 +41,16 @@ export function CoverageFallback({
 
   // Only ever fires from a real user action (chip toggle / Clear all) — never on
   // mount — so the pro's saved shapes are never clobbered without an edit.
-  const emit = (next: Set<string>) => {
-    setSelected(next);
-    const nextPolygons: GeoPolygon[] = localities
-      .filter((l) => next.has(l.name.toLowerCase()))
-      .map((l) => ({ type: "Polygon", coordinates: [zoneRingAround(l.lat, l.lng)] }));
-    onChange(nextPolygons);
-  };
+  const emit = useCallback(
+    (next: Set<string>) => {
+      setSelected(next);
+      const nextPolygons: GeoPolygon[] = localities
+        .filter((l) => next.has(l.name.toLowerCase()))
+        .map((l) => ({ type: "Polygon", coordinates: [zoneRingAround(l.lat, l.lng)] }));
+      onChange(nextPolygons);
+    },
+    [localities, onChange]
+  );
 
   useImperativeHandle(handleRef, () => ({ clearAll: () => emit(new Set()) }), [emit]);
 
