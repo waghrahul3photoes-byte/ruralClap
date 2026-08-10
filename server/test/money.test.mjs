@@ -13,6 +13,7 @@ import { bootstrapTest, teardownTest, tomorrow } from "./helpers.mjs";
 
 let server;
 let dbName;
+let base = "";
 let req;
 let adminToken = "";
 let customerToken = "";
@@ -24,6 +25,7 @@ before(async () => {
   const ctx = await bootstrapTest();
   server = ctx.server;
   dbName = ctx.dbName;
+  base = ctx.base;
   req = ctx.req;
   adminToken = ctx.adminToken;
   customerToken = ctx.customerToken;
@@ -286,5 +288,21 @@ describe("pro job status transitions", () => {
       method: "POST", token: proToken, body: { status: "in_progress" },
     });
     assert.equal(startCancelled.status, 400, "cancelled job cannot be started");
+  });
+});
+
+/* ---------- pro earnings export ---------- */
+
+describe("pro earnings export", () => {
+  test("full earnings history downloads as CSV", async () => {
+    // Raw fetch — the body is text, not JSON.
+    const csvRes = await fetch(base + "/providers/me/earnings/export.csv", {
+      headers: { Authorization: `Bearer ${proToken}` },
+    });
+    assert.equal(csvRes.status, 200, "csv export loads");
+    assert.match(csvRes.headers.get("content-type") || "", /text\/csv/, "csv content type");
+    const csvText = await csvRes.text();
+    assert.ok(csvText.includes("Booking Code") && csvText.includes("You Kept (INR)"), "csv has headers");
+    assert.ok(csvText.includes("RC-"), "csv includes a booking row");
   });
 });
