@@ -9,6 +9,7 @@ import { deriveServiceAreas, validateCoverage } from "../../lib/geo.mjs";
 import { coverageLimiter, payoutLimiter } from "../../lib/ratelimit.mjs";
 import { completedEarnings, payoutSums } from "../../lib/earnings.mjs";
 import { notifyCustomer } from "../../lib/notify.mjs";
+import { issueForBooking, sanitizeBooking } from "../../lib/otp.mjs";
 import { toCsv } from "../../csv.mjs";
 import { KEEP_SQL } from "../../constants.mjs";
 
@@ -128,14 +129,14 @@ api.get("/providers/me/bookings", authRequired, async (req, res) => {
      FROM bookings b
      JOIN services s ON s.id = b.service_id
      JOIN categories c ON c.id = s.category_id
-     JOIN users u ON u.id = b.user_id
-     WHERE b.provider_id = $1
+     JOIN users u ON u.id = b.user_id       WHERE b.provider_id = $1
      ORDER BY
        CASE b.status WHEN 'in_progress' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END,
        b.slot_date, b.slot_time`,
     [pro.id]
   );
-  res.json(rows);
+  // OTP internals (hash, attempt counters) never leave the API.
+  res.json(rows.map(sanitizeBooking));
 });
 
 // Accept / start / complete a job from the pro side
@@ -164,8 +165,15 @@ api.post("/providers/me/bookings/:id/status", authRequired, async (req, res) => 
   // Customer alert: the visit is starting / finished. Fire-and-forget so a
   // slow messaging provider never delays the job action.
   const booking = row.rows[0];
-  notifyCustomer(status === "in_progress" ? "job-started" : "job-completed", booking.id).catch(() => {});
-  res.json({ booking });
+  if (status === "in_progress") {
+    // Starting the visit issues the arrival OTP and SMSes it to the customer
+    // (the code rides in the message data — never in the in-app copy).
+    const code = await issueForBooking(booking.id);
+    notifyCustomer("arrival-otp", booking.id, { code }).catch(() => {});
+  } else {
+    notifyCustomer("job-completed", booking.id).catch(() => {});
+  }
+  res.json({ booking: sanitizeBooking(booking) });
 });
 
 // Customer reviews received by the signed-in pro.

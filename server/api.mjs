@@ -12,12 +12,13 @@ import adminCatalog from "./routes/admin/catalog.mjs";
 import adminOps from "./routes/admin/ops.mjs";
 import promos from "./routes/promos.mjs";
 import notifications from "./routes/notifications.mjs";
+import addresses from "./routes/addresses.mjs";
 import { authRequired, requireRole } from "./auth.mjs";
 
 export const api = Router();
 // The /providers/me/* routers are mounted before providers.mjs so "me" always
 // wins over the /providers/:id catch-all below it.
-api.use(catalog, auth, bookings, payments, proPhotos, proMe, providers, promos, notifications);
+api.use(catalog, auth, bookings, payments, proPhotos, proMe, providers, promos, notifications, addresses);
 
 // Everything mounted under /admin is admin-only — the guard runs once here,
 // so the per-domain routers never repeat it. (Separate use() call: Express

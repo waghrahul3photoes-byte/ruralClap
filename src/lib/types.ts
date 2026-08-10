@@ -8,3 +8,4 @@ export * from "./types/providers";
 export * from "./types/pro";
 export * from "./types/admin";
 export * from "./types/notifications";
+export * from "./types/address";
