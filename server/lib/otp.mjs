@@ -72,6 +72,8 @@ export async function verifyForBooking(bookingId, code) {
 /** Strip OTP internals before a booking ever leaves the API (client, pro queue, admin). */
 export function sanitizeBooking(booking) {
   if (!booking) return booking;
-  const { arrival_otp_hash, arrival_otp_attempts, arrival_otp_resends, ...rest } = booking;
+  // arrival_verified_at is intentionally kept — the client reads it to render
+  // the "Arrival verified ✓" state. Everything else OTP-related stays server-side.
+  const { arrival_otp_hash, arrival_otp_attempts, arrival_otp_resends, arrival_otp_expires_at, ...rest } = booking;
   return rest;
 }
