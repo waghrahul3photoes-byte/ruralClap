@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer as createViteServer } from "vite";
 import { api } from "./api.mjs";
 import { ensureDb, pool } from "./db.mjs";
+import { startReminderLoop } from "./lib/reminders.mjs";
+import { createMcpRouter } from "./mcp/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -51,6 +53,11 @@ export function createApp() {
   // REST API
   app.use("/api", api);
 
+  // MCP — AI agents (Claude, ChatGPT, custom assistants) acting as a customer
+  // or professional. Same JWT auth as the web app; mounted after express.json
+  // so the Streamable HTTP transport gets a pre-parsed body.
+  app.use("/mcp", createMcpRouter(app));
+
   // Central error handler: async route rejections (wrapped in api.mjs) land here.
   // Details stay in the dev logs; production gets a generic message.
   app.use("/api", (err, _req, res, _next) => {
@@ -88,6 +95,11 @@ async function main() {
     if (vite) await vite.close();
     process.exit(1);
   }
+
+  // Slot reminders (~24h before the slot): periodic, idempotent sweep. Only
+  // the real server starts it — tests import createApp() and never run main(),
+  // so the loop can't touch throwaway test databases.
+  startReminderLoop();
 
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`[ruralclap] ${isProd ? "production" : "dev"} server listening on http://0.0.0.0:${PORT}`);

@@ -32,4 +32,6 @@ export type Booking = {
   promo_code?: string | null;
   discount_amount?: number;
   original_price?: number | null;
+  // Set when the customer verified the pro's arrival with the SMS code.
+  arrival_verified_at?: string | null;
 };

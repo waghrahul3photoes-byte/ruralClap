@@ -38,6 +38,28 @@ after(async () => {
   await teardownTest({ server, dbName });
 });
 
+/* ---------- demo seed ledger coherence ---------- */
+
+describe("demo seed ledger", () => {
+  test("the demo pro's earnings always cover their payouts", async () => {
+    // The seed's own comment promises "earnings must cover withdrawals" — the
+    // demo dashboard must never show a negative available balance. Runs before
+    // the payout-lifecycle test clears the ledger, so it guards the seed data.
+    const stats = await req("/providers/me/stats", { token: proToken });
+    assert.equal(stats.status, 200, "stats load");
+    assert.ok(
+      stats.data.available_balance >= 0,
+      `demo pro has a non-negative available balance (₹${stats.data.available_balance})`
+    );
+    assert.equal(
+      stats.data.available_balance,
+      stats.data.earnings - stats.data.withdrawn,
+      "available balance is earned keep minus paid-out amount"
+    );
+    assert.ok(stats.data.earnings >= stats.data.withdrawn, "earnings cover withdrawals");
+  });
+});
+
 /* ---------- payments (Razorpay, key-less guard rails) ---------- */
 
 describe("payments", () => {
@@ -120,8 +142,9 @@ describe("payout lifecycle", () => {
     assert.equal(me.status, 200, "pro profile resolves");
     const pid = me.data.id;
 
-    // The seed ships demo payout rows that skew the ledger — clear them so the
-    // balance math below is deterministic (withdrawn = 0, pending = 0).
+    // The seed ships demo payout rows (internally consistent, but present) —
+    // clear them so the balance math below starts from a clean slate
+    // (withdrawn = 0, pending = 0).
     await queryFn(`DELETE FROM payouts WHERE provider_id = $1`, [pid]);
 
     const b = await req("/bookings", {

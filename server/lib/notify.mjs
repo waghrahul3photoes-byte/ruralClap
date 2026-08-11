@@ -6,7 +6,11 @@
 // Knock workflow whose key matches the event name, e.g. "booking-confirmed":
 //   booking-confirmed  → customer, right after a booking is created
 //   new-job-assigned   → professional, when a booking is assigned to them
-//   job-started        → customer, when the pro starts the visit
+//   slot-reminder      → customer, ~24h before the slot (no-show prevention)
+//   arrival-otp        → customer, when the pro starts the visit (6-digit code
+//                        to confirm arrival — the code rides in the message
+//                        data for the SMS template and is deliberately never
+//                        put in the in-app title/body)
 //   job-completed      → customer, when the pro finishes the visit
 //   payment-receipt    → customer, when the payment is marked paid
 // The workflows (and their SMS/WhatsApp/email templates) are configured in the
@@ -149,10 +153,19 @@ function messageFor(event, data) {
         body: `${data.service ?? "Service"}${data.address ? ` at ${data.address}` : ""}${when ? ` on ${when}` : ""}.`,
         link: "/dashboard",
       };
-    case "job-started":
+    case "slot-reminder":
       return {
-        title: `${data.provider ?? "Your pro"} is on the way`,
-        body: `Your ${data.service ?? "service"} visit starts${when ? ` at ${when}` : ""}.`,
+        title: `Reminder · ${data.service ?? "Your service"}${when ? ` · ${when}` : ""}`,
+        body:
+          data.reminder === "2h"
+            ? `${data.provider ?? "Your professional"} arrives in about 2 hours — ${data.address ?? "your address"}.`
+            : `${data.provider ?? "Your professional"} will call before arriving at ${data.address ?? "your address"}.`,
+        link: "/bookings",
+      };
+    case "arrival-otp":
+      return {
+        title: `${data.provider ?? "Your pro"} is at your door`,
+        body: "Enter the 6-digit code from your SMS to confirm arrival — the code is never shown here, check your phone.",
         link: "/bookings",
       };
     case "job-completed":

@@ -1,7 +1,7 @@
 // ruralClap — notifications & commission tests (node:test).
 //
 // The booking lifecycle is audited end-to-end (booking-confirmed, new-job,
-// job-started, job-completed — all skipped without a KNOCK_API_KEY), the
+// arrival-otp, job-completed — all skipped without a KNOCK_API_KEY), the
 // in-app notification centre exposes feed/unread/read, the pro read state
 // persists server-side, and the per-pro commission override wins over the
 // service default. (The earnings CSV exports + filtered totals live in
@@ -75,8 +75,8 @@ describe("notifications & commission", () => {
       method: "POST", token: proToken, body: { status: "in_progress" },
     });
     assert.equal(start.status, 200, "pro starts the job");
-    const started = await waitForEvents(["job-started"]);
-    assert.ok(started.some((n) => n.event === "job-started"), "customer gets job-started");
+    const started = await waitForEvents(["arrival-otp"]);
+    assert.ok(started.some((n) => n.event === "arrival-otp"), "customer gets the arrival code on start");
 
     const done = await req(`/providers/me/bookings/${bid}/status`, {
       method: "POST", token: proToken, body: { status: "completed" },
@@ -91,7 +91,7 @@ describe("notifications & commission", () => {
   });
 
   test("notification centre: feed, unread count and read state", async () => {
-    // The lifecycle test left booking-confirmed / job-started / job-completed for
+    // The lifecycle test left booking-confirmed / arrival-otp / job-completed for
     // the demo customer, and new-job-assigned for the demo pro.
     const feed = await req("/notifications", { token: customerToken });
     assert.equal(feed.status, 200, "feed loads");

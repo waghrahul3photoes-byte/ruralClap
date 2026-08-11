@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CalendarCheck, CalendarX2, CreditCard, MapPin, RotateCcw, ShieldCheck, Star, UserRound } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarX2,
+  CreditCard,
+  KeyRound,
+  MapPin,
+  RotateCcw,
+  ShieldCheck,
+  Star,
+  UserRound,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { payBookingOnline } from "../lib/razorpay";
 import { useAuth } from "../context/AuthContext";
@@ -24,6 +34,13 @@ export default function Bookings() {
   const [comment, setComment] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  // Arrival verification — the customer confirms the pro is at the door with
+  // the 6-digit SMS code issued when the pro started the visit.
+  const [arrivalFor, setArrivalFor] = useState<Booking | null>(null);
+  const [arrivalCode, setArrivalCode] = useState("");
+  const [arrivalError, setArrivalError] = useState<string | null>(null);
+  const [arrivalBusy, setArrivalBusy] = useState<number | null>(null);
+  const [resendId, setResendId] = useState<number | null>(null);
 
   // Jump-in target from the notification centre (?focus=<booking id>).
   const [focusId, setFocusId] = useState<number | null>(() => {
@@ -89,6 +106,39 @@ export default function Bookings() {
       notify((e as Error).message);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const confirmArrival = async () => {
+    if (!arrivalFor) return;
+    setArrivalBusy(arrivalFor.id);
+    setArrivalError(null);
+    try {
+      await api(`/bookings/${arrivalFor.id}/confirm-arrival`, {
+        method: "POST",
+        body: { code: arrivalCode.trim() },
+      });
+      setArrivalFor(null);
+      setArrivalCode("");
+      refetch();
+      notify(`Arrival verified — ${arrivalFor.provider_name ?? "your professional"} is at your door.`, "success");
+    } catch (e) {
+      setArrivalError((e as Error).message);
+    } finally {
+      setArrivalBusy(null);
+    }
+  };
+
+  const resendArrivalCode = async (b: Booking) => {
+    setResendId(b.id);
+    try {
+      await api(`/bookings/${b.id}/arrival-otp`, { method: "POST" });
+      refetch();
+      notify("A fresh code is on its way to your phone.", "success");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setResendId(null);
     }
   };
 
@@ -207,6 +257,45 @@ export default function Bookings() {
                     </div>
                   </div>
 
+                  {b.status === "in_progress" && !b.arrival_verified_at ? (
+                    <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-amber-600" />
+                        <p className="text-sm font-bold text-brand-950">
+                          {b.provider_name ?? "Your professional"} is at your door
+                        </p>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Confirm it's the right person — enter the 6-digit code from the SMS we sent you.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setArrivalFor(b);
+                            setArrivalCode("");
+                            setArrivalError(null);
+                          }}
+                        >
+                          <KeyRound className="h-4 w-4" /> Enter code
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={resendId === b.id}
+                          onClick={() => resendArrivalCode(b)}
+                        >
+                          Resend code
+                        </Button>
+                      </div>
+                    </div>
+                  ) : b.status === "in_progress" && b.arrival_verified_at ? (
+                    <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+                      <ShieldCheck className="h-4 w-4" /> Arrival verified — {b.provider_name ?? "your professional"} is
+                      at your door ✓
+                    </div>
+                  ) : null}
+
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-900/5 pt-4">
                     <div>
                       {b.original_price && b.discount_amount ? (
@@ -307,6 +396,53 @@ export default function Bookings() {
             ) : null}
           </>
         ) : null}
+      </Modal>
+
+      {/* Arrival verification modal */}
+      <Modal
+        open={arrivalFor !== null}
+        title={
+          <div>
+            <h3 className="text-lg font-extrabold text-brand-950">Confirm arrival</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {arrivalFor ? `${arrivalFor.provider_name ?? "Your professional"} · ${arrivalFor.service_name}` : ""}
+            </p>
+          </div>
+        }
+        onClose={() => setArrivalFor(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setArrivalFor(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={confirmArrival}
+              loading={arrivalBusy === arrivalFor?.id}
+              disabled={arrivalCode.trim().length !== 6}
+            >
+              <ShieldCheck className="h-4 w-4" /> Confirm arrival
+            </Button>
+          </>
+        }
+      >
+        <p className="mt-5 text-sm text-slate-600">
+          Enter the 6-digit code we sent to your phone by SMS — the pro's app never shows it.
+        </p>
+        <input
+          value={arrivalCode}
+          onChange={(e) => setArrivalCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          inputMode="numeric"
+          autoFocus
+          maxLength={6}
+          placeholder="••••••"
+          className="mt-4 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-center font-mono text-2xl font-extrabold tracking-[0.4em] text-brand-950 outline-none transition-colors focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+        />
+        {arrivalError ? (
+          <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{arrivalError}</p>
+        ) : null}
+        <p className="mt-3 text-xs text-slate-400">
+          Codes expire after 10 minutes — tap Resend on the booking if needed.
+        </p>
       </Modal>
 
       {/* Cancel confirmation */}

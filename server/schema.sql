@@ -278,3 +278,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_providers_phone ON providers(phone);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_slot_live
   ON bookings(provider_id, slot_date, slot_time)
   WHERE status IN ('confirmed', 'in_progress');
+
+-- Customer-saved addresses: one-tap autofill presets in the booking wizard.
+-- Presets are an input convenience only — bookings snapshot their own
+-- locality/address/pin, so this table never changes booking semantics.
+CREATE TABLE IF NOT EXISTS saved_addresses (
+  id          SERIAL PRIMARY KEY,
+  user_id     INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label       TEXT NOT NULL CHECK (char_length(label) BETWEEN 1 AND 40),
+  locality    TEXT,
+  address     TEXT NOT NULL,
+  landmark    TEXT,
+  lat         DOUBLE PRECISION,
+  lng         DOUBLE PRECISION,
+  is_default  BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_saved_addresses_user ON saved_addresses(user_id);
+
+-- Arrival-verification OTPs: issued when the pro starts a visit, confirmed by
+-- the customer on their phone (trust + safety). Only the bcrypt hash is stored
+-- (never the plaintext); codes are single-use with a short TTL. Attempts and
+-- resends are persisted so the anti-brute-force budget survives restarts.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_hash TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_expires_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_otp_resends INT NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS arrival_verified_at TIMESTAMPTZ;
+
+-- Slot-reminder dedupe: which reminder offsets (e.g. '24h') were already sent
+-- for a confirmed booking. Appended atomically by the reminder sweep, so a
+-- racing sweep can never double-send.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS reminders_sent TEXT[] NOT NULL DEFAULT '{}';
+-- The recurring reminder sweep scans on status first.
+CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);

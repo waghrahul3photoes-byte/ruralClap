@@ -6,6 +6,8 @@ import { coverageContainsPoint } from "../lib/geo.mjs";
 import { bookingLimiter } from "../lib/ratelimit.mjs";
 import { applyPromo, recordPromoUsage } from "./promos.mjs";
 import { notifyCustomer, notifyProNewJob } from "../lib/notify.mjs";
+import { issueForBooking, sanitizeBooking, verifyForBooking } from "../lib/otp.mjs";
+import { OTP_MAX_RESENDS } from "../constants.mjs";
 
 const api = createRouter();
 
@@ -191,7 +193,54 @@ api.get("/bookings", authRequired, async (req, res) => {
     -- Payload safety valve: the client pages this list, so cap what we ship.
     LIMIT 100
   `, [req.user.id]);
-  res.json(rows);
+  // OTP internals (hash, attempt counters) never leave the API.
+  res.json(rows.map(sanitizeBooking));
+});
+
+// Customer confirms the pro arrived by entering the 6-digit code from their
+// SMS. Single-use, short TTL, tight attempt budget — all enforced in lib/otp.
+api.post("/bookings/:id/confirm-arrival", authRequired, async (req, res) => {
+  const { code } = req.body || {};
+  if (!/^\d{6}$/.test(String(code ?? ""))) {
+    return res.status(400).json({ error: "Enter the 6-digit code you received on SMS." });
+  }
+  const found = await query(`SELECT id FROM bookings WHERE id = $1 AND user_id = $2`, [req.params.id, req.user.id]);
+  if (found.rowCount === 0) return res.status(404).json({ error: "Booking not found" });
+  const result = await verifyForBooking(Number(req.params.id), String(code));
+  if (result.ok) return res.json({ ok: true });
+  const messages = {
+    "already-verified": "Arrival is already verified for this booking.",
+    "not-issued": "No verification code has been issued yet — wait for your professional to start the visit.",
+    "not-in-progress": "Arrival can only be confirmed while the visit is in progress.",
+    expired: "That code has expired. Tap \"Resend code\" to get a fresh one.",
+    locked: "Too many incorrect attempts. Tap \"Resend code\" to get a fresh one.",
+    wrong: "That code doesn't match. Check your SMS and try again.",
+  };
+  return res.status(400).json({ error: messages[result.reason] ?? "Verification failed. Please try again." });
+});
+
+// Customer asks for a fresh code (didn't arrive / expired). Regenerates the
+// code and invalidates the old one; capped per booking to stop SMS-cost abuse.
+api.post("/bookings/:id/arrival-otp", authRequired, async (req, res) => {
+  const found = await query(`SELECT * FROM bookings WHERE id = $1 AND user_id = $2`, [req.params.id, req.user.id]);
+  if (found.rowCount === 0) return res.status(404).json({ error: "Booking not found" });
+  const booking = found.rows[0];
+  if (booking.status !== "in_progress") {
+    return res.status(400).json({ error: "The verification code is only available while the visit is in progress." });
+  }
+  if (booking.arrival_verified_at) {
+    return res.status(400).json({ error: "Arrival is already verified." });
+  }
+  if (!booking.arrival_otp_hash) {
+    return res.status(400).json({ error: "No verification code has been issued yet — wait for your professional to start the visit." });
+  }
+  if (Number(booking.arrival_otp_resends ?? 0) >= OTP_MAX_RESENDS) {
+    return res.status(400).json({ error: "Too many resends — the code is sent to your phone once the visit starts." });
+  }
+  const code = await issueForBooking(booking.id); // regenerates + resets counters
+  await query(`UPDATE bookings SET arrival_otp_resends = arrival_otp_resends + 1 WHERE id = $1`, [booking.id]);
+  notifyCustomer("arrival-otp", booking.id, { code }).catch(() => {});
+  res.json({ ok: true });
 });
 
 api.post("/bookings/:id/cancel", authRequired, async (req, res) => {

@@ -4,7 +4,7 @@ import { api } from "./api";
 import { track } from "./analytics";
 import { fetchPayConfig, payBookingOnline } from "./razorpay";
 import { useAuth } from "../context/AuthContext";
-import type { Availability, Booking, GeoPolygon, PromoValidate, ServiceDetail } from "./types";
+import type { Availability, Booking, GeoPolygon, PromoValidate, SavedAddress, ServiceDetail } from "./types";
 import type { LatLng, PinMapHandle } from "../components/PinMap";
 import { coverageSummary, useCoverageCheck } from "./coverage";
 import { usePromo } from "./usePromo";
@@ -47,6 +47,12 @@ export function useBooking(opts: { slug: string; presetProvider: string | null; 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [done, setDone] = useState<Booking | null>(null);
+
+  // Saved-address presets: autofill chips on the address step. Failures to
+  // load fall back to no presets — the wizard must never be blocked by this.
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!opts.slug) return;
@@ -105,6 +111,66 @@ export function useBooking(opts: { slug: string; presetProvider: string | null; 
       cancelled = true;
     };
   }, [providerId, date, locality, pin]);
+
+  // Load the customer's saved-address presets once.
+  useEffect(() => {
+    let cancelled = false;
+    api<SavedAddress[]>("/addresses")
+      .then((list) => {
+        if (!cancelled) setSavedAddresses(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedAddresses([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [opts.slug]);
+
+  // Autofill the address step from a saved preset (locality + address +
+  // landmark + pin all at once). The existing coverage warnings re-run
+  // automatically since they derive from locality/pin.
+  const applyAddress = (sa: SavedAddress) => {
+    if (sa.locality) setLocality(sa.locality);
+    setAddress(sa.address);
+    setLandmark(sa.landmark ?? "");
+    if (sa.lat != null && sa.lng != null) setPin({ lat: sa.lat, lng: sa.lng });
+    setAddressError(null);
+  };
+
+  // Save the current form as a new preset; the server enforces the cap.
+  const saveAddress = async (label: string) => {
+    setSavingAddress(true);
+    setAddressError(null);
+    try {
+      const res = await api<{ address: SavedAddress }>("/addresses", {
+        method: "POST",
+        body: {
+          label,
+          locality: locality || null,
+          address,
+          landmark: landmark || null,
+          lat: pin?.lat ?? null,
+          lng: pin?.lng ?? null,
+        },
+      });
+      setSavedAddresses((prev) => [res.address, ...prev]);
+    } catch (e) {
+      setAddressError((e as Error).message);
+    } finally {
+      setSavingAddress(false);
+    }
+  };
+
+  const deleteAddress = async (id: number) => {
+    setAddressError(null);
+    try {
+      await api(`/addresses/${id}`, { method: "DELETE" });
+      setSavedAddresses((prev) => prev.filter((a) => a.id !== id));
+    } catch (e) {
+      setAddressError((e as Error).message);
+    }
+  };
 
   // Coverage polygons of the chosen pro — rendered on the pin map so customers
   // can see exactly where they can be served before dropping their pin.
@@ -273,6 +339,12 @@ export function useBooking(opts: { slug: string; presetProvider: string | null; 
     promoChecking,
     promoError,
     confirm,
+    savedAddresses,
+    savingAddress,
+    addressError,
+    applyAddress,
+    saveAddress,
+    deleteAddress,
   };
 }
 

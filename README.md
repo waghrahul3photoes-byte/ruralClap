@@ -98,12 +98,55 @@ In Freebuff, add these via the **Keys / API keys** UI (never commit secrets).
 - **Search** — keyword-aware search across services, categories and Marathi names
 - **Seed data** — 10 categories, 37 services, 14 Nashik professionals, reviews, sample bookings
 
+## MCP server (AI agents)
+
+A Model Context Protocol endpoint at **`POST /mcp`** lets AI agents (Claude Desktop, ChatGPT, custom
+assistants) act as a signed-in **customer** or **professional** using the same tools the web app offers.
+
+- **Transport** — Streamable HTTP (MCP spec). One endpoint, two personas: the persona comes from the
+  same `Authorization: Bearer <token>` the web app issues at login, so there are no new credentials.
+- **Auth hook** — a session is only created after the JWT is verified **against the database** (role +
+  account existence re-checked at connect time), and every tool call re-mints a fresh token for the
+  same user through the real Express routes — one business logic, two surfaces.
+- **Role isolation** — each tool declares an allow-list (`customer` / `professional` / `admin`); a
+  customer session can never invoke a pro tool and vice versa.
+- **24 tools** — customers: search services, check coverage, validate promos, book/list/cancel,
+  review, confirm pro arrival (OTP), manage saved addresses. Pros: view profile/stats/jobs/reviews,
+  start/complete jobs, update profile/services/coverage, request payouts, read notifications.
+
+To connect a desktop client, point it at the deployed URL and set the token as a header:
+
+```json
+{
+  "mcpServers": {
+    "ruralclap": {
+      "type": "http",
+      "url": "https://your-host/mcp",
+      "headers": { "Authorization": "Bearer <your-login-token>" }
+    }
+  }
+}
+```
+
+Quick smoke test from a terminal (an empty `initialize` handshake is enough to prove auth + transport):
+
+```bash
+curl -s -X POST http://localhost:3000/mcp \
+  -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"cli","version":"1.0"}}}'
+```
+
+The token expires after 30 days (same as the web session). Tool input shapes are declared with Zod and
+validated by the SDK before any request is made; `server/mcp/tools.mjs` is the single registry for
+adding or changing a tool, and `server/test/mcp.test.mjs` covers the customer, pro and auth paths.
+
 ## Project structure
 
 ```
 server/            Express API + Postgres bootstrap (plain JS, ESM)
   index.mjs        dev/prod server — exports createApp() so tests can boot the API in-process
   api.mjs          REST API entry — mounts the ./routes modules under /api
+  mcp/             MCP server (Streamable HTTP) — index.mjs (transport + auth hook), tools.mjs (24-tool registry)
   routes/          per-domain route modules (catalog, auth, bookings, payments, providers, admin, wrap)
   routes/pro/      professional panel API — me.mjs (stats/jobs/payouts/CSV) + photos.mjs (work gallery)
   routes/admin/    admin console API — providers, bookings, services, categories, payouts, commission, export

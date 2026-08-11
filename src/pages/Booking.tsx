@@ -74,6 +74,12 @@ export default function Booking() {
     promoChecking,
     promoError,
     confirm,
+    savedAddresses,
+    savingAddress,
+    addressError,
+    applyAddress,
+    saveAddress,
+    deleteAddress,
   } = useBooking({ slug: slug ?? "", presetProvider: params.get("provider"), promoParam: params.get("promo") ?? "" });
 
   if (error) {
@@ -269,6 +275,12 @@ export default function Booking() {
               onLandmark={setLandmark}
               notes={notes}
               onNotes={setNotes}
+              savedAddresses={savedAddresses}
+              addressError={addressError}
+              savingAddress={savingAddress}
+              onApplyAddress={applyAddress}
+              onSaveAddress={saveAddress}
+              onDeleteAddress={deleteAddress}
             />
           ) : null}
 

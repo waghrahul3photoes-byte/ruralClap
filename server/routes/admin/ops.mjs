@@ -6,6 +6,7 @@ import { createRouter } from "../wrap.mjs";
 import { paymentsEnabled, razorpay } from "../../payments.mjs";
 import { payoutLimiter, refundLimiter } from "../../lib/ratelimit.mjs";
 import { notifyCustomer } from "../../lib/notify.mjs";
+import { sanitizeBooking } from "../../lib/otp.mjs";
 
 // Mounted at /admin in api.mjs, behind a single authRequired + requireRole
 // guard — these handlers never repeat the admin check.
@@ -130,7 +131,8 @@ api.get("/bookings", async (req, res) => {
      LIMIT 500`,
     params
   );
-  res.json(rows);
+  // OTP internals (hash, attempt counters) never leave the API.
+  res.json(rows.map(sanitizeBooking));
 });
 
 api.post("/bookings/:id/status", async (req, res) => {

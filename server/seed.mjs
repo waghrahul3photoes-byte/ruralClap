@@ -389,7 +389,10 @@ export async function seedDemo() {
     const payoutCodes = [
       { amount: 2400, status: "paid", daysAgo: 21, note: "Weekly settlement — week 28" },
       { amount: 3100, status: "paid", daysAgo: 14, note: "Weekly settlement — week 29" },
-      { amount: 2750, status: "paid", daysAgo: 7, note: "Weekly settlement — week 30" },
+      // Week-30 settlement sized so the demo ledger reconciles: 14 completed
+      // jobs + the paid demo booking leave Rahul a positive available balance
+      // (earnings must cover withdrawals — the invariant the file promises).
+      { amount: 2300, status: "paid", daysAgo: 7, note: "Weekly settlement — week 30" },
       { amount: 1500, status: "requested", daysAgo: 2, note: null },
     ];
     for (const p of payoutCodes) {
